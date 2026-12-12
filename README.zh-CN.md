@@ -102,7 +102,7 @@ cdh host build -f cdh.toml -t my-comfy:dev --load
 运行 `my-comfy:dev` 的 Docker 主机需要满足以下条件。
 
 - NVIDIA GPU，架构为 Turing 或更新版本
-- NVIDIA 驱动版本不低于 `580.65.06`
+- NVIDIA 驱动需兼容镜像中的 CUDA 版本。最小示例使用 CUDA 13.2，建议使用 `595.58.03` 或更高版本的 Linux 驱动。
 - 已为 Docker 配置 NVIDIA Container Toolkit
 
 启动容器并查看日志。下面的端口映射只向本机开放界面。

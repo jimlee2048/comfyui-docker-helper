@@ -2,15 +2,16 @@
 type = "cuda"
 
 [compute_platform.cuda]
-version = "13.0.3"
+version = "13.2.1"
 
 [pytorch]
-version = "2.12.1"
+version = "2.15.0"
 
 [comfyui]
-version = "0.11.0"
-# Set this to true before adding Registry nodes.
-install_manager = false
+version = "latest"
+install_manager = true
+# Uncomment to enable the Manager UI.
+# extra_args = ["--enable-manager"]
 
 [build]
 platforms = ["linux/amd64"]

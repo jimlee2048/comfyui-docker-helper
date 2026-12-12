@@ -6,6 +6,12 @@
 [![PyPI version](https://img.shields.io/pypi/v/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 [![Python versions](https://img.shields.io/pypi/pyversions/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 
+> [!IMPORTANT]
+>
+> - 本项目是独立开发的非官方工具，与 ComfyUI 项目没有隶属关系，也未获得其背书。
+> - 本项目尚处于早期开发阶段，暂不保证功能和配置的稳定性。
+> - 本项目的代码、测试和文档均由 AI 编程智能体完成，人类负责需求、方向与审查。
+
 ComfyUI Docker Helper（`cdh`）能用一份 TOML 配置构建带 CUDA 的 ComfyUI 镜像。你可以选择 ComfyUI 和 PyTorch 版本，加入自定义节点和模型，下次构建时复用锁定的版本。
 
 构建和运行可以在不同机器上完成。镜像自带 `cdh`，用于管理 ComfyUI、下载、钩子和日志。
@@ -14,8 +20,6 @@ ComfyUI Docker Helper（`cdh`）能用一份 TOML 配置构建带 CUDA 的 Comfy
 构建主机                       GPU 主机
 cdh.toml → cdh host build → 镜像 → docker run → ComfyUI
 ```
-
-> 本项目为独立开发的非官方工具，与 ComfyUI 项目没有隶属关系，也未获得其背书。项目处于早期开发阶段，功能和配置可能变更。
 
 ## 快速开始
 
@@ -74,6 +78,6 @@ docker stop comfyui
 - [修改设置、重启或查看日志](docs/user/runtime.zh-CN.md)
 - [浏览全部指南和示例](docs/README.zh-CN.md) · [参与开发（英文）](docs/dev/README.md)
 
-## 关于项目
+## 许可证
 
-项目的全部代码、测试和文档均由 AI 编程智能体完成，人类负责需求、方向与审查。项目采用 [MIT 许可证](LICENSE)。
+[MIT](LICENSE)

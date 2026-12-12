@@ -6,6 +6,12 @@ English | [简体中文](README.zh-CN.md)
 [![PyPI version](https://img.shields.io/pypi/v/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 [![Python versions](https://img.shields.io/pypi/pyversions/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 
+> [!IMPORTANT]
+>
+> - This is an independent, unofficial project. It is not affiliated with or endorsed by the ComfyUI project.
+> - This project is in early development; features and configuration are not guaranteed to remain stable.
+> - All code, tests, and documentation in this project are produced by AI coding agents, with humans providing requirements, direction, and review.
+
 ComfyUI Docker Helper (`cdh`) builds a CUDA image for ComfyUI from a TOML file. Choose the ComfyUI and PyTorch versions, add custom nodes and models, then reuse the locked inputs for your next build.
 
 You can build and run on different machines. The image includes cdh to manage ComfyUI, downloads, hooks and logs.
@@ -14,8 +20,6 @@ You can build and run on different machines. The image includes cdh to manage Co
 Build host                      GPU host
 cdh.toml → cdh host build → image → docker run → ComfyUI
 ```
-
-> This independent project is unaffiliated with ComfyUI and has no official endorsement. Features and configuration may change during early development.
 
 ## Quick start
 
@@ -74,6 +78,6 @@ Use `docker start comfyui` to run the same container again. [Save your data](doc
 - [Change settings, restart or read logs](docs/user/runtime.md)
 - [Browse all guides and examples](docs/README.md) · [Contribute](docs/dev/README.md)
 
-## About
+## License
 
-AI coding agents produce all code, tests and documentation. Humans provide requirements, direction and review. [MIT license](LICENSE).
+[MIT](LICENSE)

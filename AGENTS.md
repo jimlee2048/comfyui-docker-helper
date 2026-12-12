@@ -8,7 +8,7 @@ Read each guide in full when its trigger first applies. Follow it and reuse the 
 | --- | --- |
 | Any project work | [Contributing](docs/dev/contributing.md) |
 | Selecting, adding, changing or running tests | [Testing](tests/README.md) |
-| Changing tracked documentation | [Documentation guidance](docs/dev/README.md) |
+| Changing tracked documentation | [Writing and maintaining documentation](docs/dev/documentation.md) |
 
 Load the relevant skills available in the runtime.
 

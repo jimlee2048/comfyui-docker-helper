@@ -42,7 +42,7 @@ The maintainer owns version selection, tags, Releases, verification and recovery
 Use the existing stable tag in the GitHub UI. Development and prerelease tags are for candidates only.
 
 - Check the target, prerelease setting and Latest selection.
-- Review the [release notes](README.md#writing-and-maintenance) in source and rendered form.
+- [Review the release notes](documentation.md#review-the-change) in source and rendered form.
 
 ## Publish and verify
 

@@ -31,7 +31,7 @@ Review and commit declarations and lock changes together.
 - Public examples live in `examples/`.
 - Tests and their fixtures live in `tests/`.
 - Read-only package validators live in `tools/ci/`.
-- For user and developer guides, follow the [documentation guidance](README.md#maintain-documentation).
+- For user guides, examples and developer documentation, follow [Writing and maintaining documentation](documentation.md).
 
 ### Platform compatibility
 

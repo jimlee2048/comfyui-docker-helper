@@ -32,34 +32,11 @@ jobs:
           persist-credentials: false
       - name: Select CI scope
         id: classify
-        shell: bash
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
-        run: |
-          scope=full
-          revisions=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && -n "$PR_BASE" && -n "$PR_HEAD" ]]; then
-            revisions=(--merge-base "$PR_BASE" "$PR_HEAD")
-          elif [[ "$GITHUB_EVENT_NAME" == push && -n "$BEFORE" ]]; then
-            revisions=("$BEFORE" "$GITHUB_SHA")
-          fi
-
-          # Check both sides of renames. Empty or unavailable diffs keep full CI.
-          paths="$RUNNER_TEMP/changed-paths"
-          if (( ${#revisions[@]} )) &&
-             git diff --no-renames --ignore-submodules=none --name-only -z "${revisions[@]}" -- > "$paths" &&
-             [[ -s "$paths" ]]; then
-            scope=docs
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                README.md|README.zh-CN.md|AGENTS.md|docs/*.md|tests/README.md) ;;
-                *) scope=full; break ;;
-              esac
-            done < "$paths"
-          fi
-          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+        run: python3 tools/ci/classify_changes.py
 
   lint:
     needs: changes

@@ -30,7 +30,7 @@ Review and commit declarations and lock changes together.
 - Production code in `src/comfyui_docker_helper/` follows the [architecture map](architecture.md#find-the-owner-of-a-change).
 - Public examples live in `examples/`.
 - Tests and their fixtures live in `tests/`.
-- Read-only package validators live in `tools/ci/`.
+- The CI change classifier and package validators live in `tools/ci/`.
 - For user guides, examples and developer documentation, follow [Writing and maintaining documentation](documentation.md).
 
 ### Platform compatibility

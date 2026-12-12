@@ -6,7 +6,7 @@ The maintainer owns version selection, tags, Releases, verification and recovery
 
 | Event | Workflow | Result |
 | --- | --- | --- |
-| Pull request or push to `main` | [CI](../../.github/workflows/ci.yml) | Required checks, including package qualification |
+| Pull request or push to `main` | [CI](../../.github/workflows/ci.yml) | [Checks selected for the change](../../tests/README.md#platform-coverage), including package qualification on full runs |
 | Push a `v*` tag | [Package Build](../../.github/workflows/package-build.yml) | Candidate wheel and sdist available for inspection for seven days |
 | Publish a GitHub Release | [Publish PyPI](../../.github/workflows/publish-pypi.yml) | A fresh qualified build from that tag, followed by automatic Trusted Publishing |
 

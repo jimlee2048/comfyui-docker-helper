@@ -11,6 +11,7 @@ The default suite runs offline. Tests that need external resources may be collec
 For changes limited to prose, comments or agent guidance with no execution or build impact, skip package builds and the offline suite.
 
 - Review content, links and rule consistency.
+- Test executable examples through their public interfaces. Avoid assertions about specific wording in Markdown guides.
 - Validate changed commands and runnable examples at the narrowest relevant boundary.
 
 ### Code, executable configuration, build inputs and test infrastructure
@@ -42,7 +43,7 @@ For unit and integration tests, choose by the behavior executed. Split files onl
 | `host/` | Root CLI, shared models, rendering, host orchestration and adapters, ordinary package metadata, imports and host wheel builds |
 | `container/` | Execution inside the Linux image |
 | `distribution/` | Canonical Linux sdist, archive verification and byte identity |
-| `support/` | Pytest authorization, acceptance catalog and framework rules |
+| `support/` | Pytest authorization, acceptance catalog and CI check selection |
 
 ### Choose assertions
 
@@ -68,6 +69,10 @@ For unit and integration tests, choose by the behavior executed. Split files onl
 - [Collection policy](conftest.py) enforces the ID length limit.
 
 ## Platform coverage
+
+For pull requests and `main` pushes limited to [recognized documentation paths](../tools/ci/classify_changes.py), only change classification and `CI / Required` run.
+
+All other changes, including edits to example TOML comments, use full CI. Manual runs and empty or unavailable diffs also select full CI.
 
 The [CI matrix](../.github/workflows/ci.yml) defines required interpreters, native architectures and wheel checks.
 

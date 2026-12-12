@@ -2,7 +2,9 @@
 
 [English](credentials.md) | 简体中文
 
-把凭据值留在 `cdh.toml` 之外。根据需要访问的资源选择认证方式。启动容器后用到的令牌见[运行时下载](downloads.zh-CN.md#轮换运行时令牌)。
+请把凭据值保存在 `cdh.toml` 之外。构建时，按来源选择认证方式。
+
+容器启动后需要使用令牌时，请参阅[运行时下载](downloads.zh-CN.md#轮换运行时令牌)。
 
 | 来源 | 方式 | 构建时谁能使用凭据 |
 | --- | --- | --- |
@@ -10,11 +12,17 @@
 | SSH Git 仓库 | [转发默认代理](#通过-ssh-访问-git) | 安装节点的构建步骤 |
 | HTTP 文件 | [HTTPX Bearer 令牌](#私有模型) | 文件下载步骤 |
 
-**确保信任同一步骤内的所有节点安装程序和钩子。** 只要有直接从 Git 安装的节点，整个节点安装步骤就能使用所有生效 Git 规则引用的令牌，包括访问子模块所需的令牌。脚本能使用转发的代理，也能把凭据写进文件或输出。优先使用仅限所需仓库、短期有效的只读凭据。
+> [!WARNING]
+> **请确认你信任节点安装步骤中的所有安装程序和钩子。**
+>
+> - 只要有直接从 Git 安装的节点，整个步骤就能访问所有生效 Git 规则引用的令牌，包括子模块所需的令牌。
+> - 脚本可以使用转发的代理，也能将凭据写入文件或输出。
+
+建议使用短期有效的只读凭据，并将权限限制在所需仓库内。
 
 ## 通过 HTTPS 访问 Git
 
-在 `cdh.toml` 旁新建 `private.toml`。将两处地址中的示例组织和仓库改成实际值，在构建前设置宿主机环境变量 `CDH_GITHUB_PAT`。
+在 `cdh.toml` 旁新建 `private.toml`，填入以下内容。请替换两处示例地址，并按凭据提供方的要求填写用户名。
 
 ```toml
 [secrets.github_pat]
@@ -30,17 +38,35 @@ type = "git"
 url = "https://github.com/example-private/private-node.git"
 ```
 
+在宿主机上设置 `CDH_GITHUB_PAT`，然后用这两个配置文件构建镜像。
+
 ```bash
 cdh host build -f cdh.toml -f private.toml -t my-comfy:dev --load
 ```
 
-来源必须且只能选择 `env` 或 `file`。文件来源可写为 `file = "secrets/github-pat"`。创建不带末尾换行的普通文件，并限制权限或 Windows ACL。宿主机凭据文件不能是符号链接。值最多为 65,525 字节。Git 密码不能为空，也不能含 NUL、回车或换行。
+### 选择凭据来源
 
-规则按协议、主机、端口和路径段前缀匹配，最长的匹配路径优先。应使用 HTTPS。HTTP 规则会警告，因为传输途中凭据不受加密保护。Git 会使用自身的 URL 改写和重定向设置。限制凭据用途时，也应检查这些设置。用户名要求请查阅凭据提供方的说明。
+| 来源 | 配置示例 |
+| --- | --- |
+| 宿主机环境变量 | `env = "CDH_GITHUB_PAT"` |
+| 本地文件 | `file = "secrets/github-pat"` |
+
+- `env` 和 `file` 必须二选一。凭据值最多为 65,525 字节。
+- 使用普通文件，避开符号链接，文件末尾不要加换行。通过文件权限或 Windows ACL 限制访问。
+- Git 密码不能为空，也不能含 NUL、回车或换行。
+
+### 限制 Git 凭据的使用范围
+
+- 按协议、主机、端口和路径段前缀匹配。匹配多条规则时，路径最长的优先。
+- 优先使用 HTTPS。HTTP 会以明文传输凭据，cdh 会发出警告。
+- 同时检查 Git 自身的 URL 改写和重定向设置。
 
 ## 通过 SSH 访问 Git
 
-先将所需密钥加载到默认 SSH 代理，并把服务器主机密钥加入默认 known-hosts 文件，然后构建。
+1. 将密钥加载到默认 SSH 代理。
+2. 将服务器主机密钥加入默认 known-hosts 文件。
+3. 在地址中写明与该条目匹配的主机和端口，例如 `ssh://git@example.test:2222/group/node.git`。
+4. 构建时加上 `--ssh`。
 
 ```bash
 cdh host build -f cdh.toml -t my-comfy:dev --load --ssh
@@ -51,13 +77,17 @@ cdh host build -f cdh.toml -t my-comfy:dev --load --ssh
 | POSIX | 要求 `SSH_AUTH_SOCK`，转发默认代理和已有的默认用户级、系统级 known-hosts 文件 |
 | Windows | Docker/BuildKit 选择默认代理。cdh 提供已有的用户 `~/.ssh/known_hosts` 和 `known_hosts2`，不提供系统级文件 |
 
-cdh 不加载密钥、不添加主机密钥，也不复制 `~/.ssh/config`。应使用显式主机和端口，例如 `ssh://git@example.test:2222/group/node.git`，并准备匹配的 known-hosts 条目。不支持 SSH 别名、`ProxyJump`、自定义密钥或信任文件选择器，以及原始私钥文件。HTTPS 凭据单独配置。
+- 密钥和信任文件需要手动准备。cdh 不会复制 `~/.ssh/config`。
+- 不支持 SSH 别名、`ProxyJump`、自定义密钥或信任文件选择器，以及直接提供私钥文件。
+- HTTPS 凭据需要单独配置。
 
 没有直接 Git 节点时，cdh 会警告并跳过转发。主机密钥、子模块或认证出错时，查看 Git 和 OpenSSH 的诊断。
 
 ## 私有模型
 
-将下面的配置写入构建配置层。换成自己的模型地址和匹配前缀，在宿主机设置 `HF_TOKEN`。
+在宿主机上设置 `HF_TOKEN`。只填写令牌本身，去掉 `Bearer ` 前缀、空白和末尾换行。
+
+将下面的内容加入构建配置。请同时替换模型地址和匹配前缀。
 
 ```toml
 [secrets.hf_read]
@@ -75,11 +105,25 @@ target = "models/checkpoints/model.safetensors"
 downloader = "httpx"
 ```
 
-只提供令牌本身，不加 `Bearer ` 前缀、空白或末尾换行。HTTPX 对每次请求（包括重定向）选择规则：离开所有规则范围时移除 cdh 令牌，进入另一规则时使用它的令牌。查询参数不参与选择。HTTPS 规则不授权 HTTP 目标。
+### cdh 何时读取令牌？
 
-aria2 无法执行同样的凭据范围限制。初始 URL 需要认证却选择 aria2 时会被拒绝。公开 aria2 请求后来跳转到受保护端点时，也不会收到 cdh 令牌。
+- 验证配置和生成构建目录时，只检查下载凭据引用。
+- 只要有文件使用 HTTPX，`host build` 就会读取所有生效下载规则引用的令牌。
+- 启动容器后如需重新下载模型，请另行提供[运行时凭据](downloads.zh-CN.md#轮换运行时令牌)。
 
-只要有文件使用 HTTPX，`host build` 就会读取所有生效下载规则引用的令牌。验证和准备目录只检查下载凭据引用。若容器还需重新获取模型，请另行配置[运行时凭据](downloads.zh-CN.md#轮换运行时令牌)。
+### 下载地址重定向时会怎样？
+
+HTTPX 会为每次请求重新匹配目标地址，忽略查询参数。HTTPS 规则只授权 HTTPS 请求。
+
+| 跳转目标 | HTTPX 的处理方式 |
+| --- | --- |
+| 仍匹配原规则 | 继续使用原令牌 |
+| 匹配另一条规则 | 换用新规则的令牌 |
+| 没有匹配规则 | 移除 cdh 令牌 |
+
+aria2 无法执行这些凭据规则。起始地址需要认证时，cdh 会拒绝使用 aria2。
+
+如果公开的 aria2 下载请求跳转到了受保护的地址，cdh 也不会提供令牌。
 
 ## 验证新凭据
 

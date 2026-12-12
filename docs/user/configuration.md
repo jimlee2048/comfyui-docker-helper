@@ -2,11 +2,15 @@
 
 English | [简体中文](configuration.zh-CN.md)
 
-Start with [minimal.toml](../../examples/minimal.toml) saved as `cdh.toml`. Put each change in a second file so you can try it without editing the base. For field defaults and more examples, see [full.toml](../../examples/full.toml).
+Save [minimal.toml](../../examples/minimal.toml) as `cdh.toml`. Try changes in a second file so you can keep the original configuration.
+
+For defaults and optional fields, see [full.toml](../../examples/full.toml).
 
 ## Add a custom node
 
-Choose one source for each node. Only install nodes and scripts you trust. Installers run during the build and can read credentials available to their step.
+**Install only trusted nodes and scripts.** They can read credentials available to their build step.
+
+Choose one source per node.
 
 | Source | Use it for | Required setting |
 | --- | --- | --- |
@@ -27,18 +31,33 @@ type = "registry"
 id = "comfyui-custom-scripts"
 ```
 
-Pass the files in the same order to both commands. Validation checks the combined configuration locally. The build resolves and installs the node.
+Validate the combined configuration locally.
 
 ```bash
 cdh host validate -f cdh.toml -f node.toml
+```
+
+To resolve and install the node, build with the same files in the same order.
+
+```bash
 cdh host build -f cdh.toml -f node.toml -t my-comfy:dev --load
 ```
 
-Manager provides `cm-cli` for Registry installs. To enable Manager in the running application, add `--enable-manager` to `comfyui.extra_args`. The separate `install_cli` switch installs comfy-cli for your own use. Both switches default to true when omitted.
+**Which Manager settings do I need?**
+
+| Goal | Setting |
+| --- | --- |
+| Install Registry nodes with `cm-cli` | Set `install_manager = true` (the default) |
+| Enable Manager in the UI | Also add `--enable-manager` to `comfyui.extra_args` |
+| Install the separate comfy-cli tool | Set `install_cli = true` (the default) |
 
 ### Use Git or local source
 
-Replace the contents of `node.toml` with **one** of these examples and repeat the two commands above. Neither source requires Manager or comfy-cli.
+For Git and local nodes, Manager and comfy-cli are optional. Use a different subdirectory of `custom_nodes` for each node.
+
+Replace `node.toml` with one example below and repeat the validation and build commands above.
+
+#### Git
 
 For Git, cdh locks the resolved commit and checks it out with recursive submodules. For access to private repositories, see [credentials](credentials.md).
 
@@ -49,7 +68,11 @@ url = "https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git"
 ref = "main"
 ```
 
-For local development, place the node directory beside `cdh.toml`. This copies its selected contents into `custom_nodes/my-node`.
+#### Local directory
+
+Place `my-node` next to `cdh.toml`. cdh copies the selected files to `custom_nodes/my-node`.
+
+**Check for private files first.** Without ignore rules, the entire directory goes into the build, including hidden files.
 
 ```toml
 [[comfyui.custom_nodes]]
@@ -59,11 +82,25 @@ target_dir = "my-node"
 content_lock = true
 ```
 
-Only the root `.dockerignore` filters a local node. cdh uses Docker SDK matching, keeps the rule file and includes it in the content lock. Without rules, it copies the whole tree. Check for private or hidden files first. Git and local targets must be distinct direct children of `custom_nodes`.
+- Only the node's root `.dockerignore` filters files. cdh uses Docker SDK matching.
+- With `content_lock = true`, cdh locks the selected files and the rule file itself.
 
 ## Add models and workflows
 
-For models that change often, [mount storage at runtime](runtime.md#keep-models-and-download-state). To ship files with the image, save the following as `files.toml` and use `-f cdh.toml -f files.toml` when validating and building. Place `artifacts` beside the **first** configuration file.
+If you change models often, [mount them at runtime](runtime.md#keep-models-and-download-state).
+
+To include a model and workflows in the image, arrange the files as shown below.
+
+```text
+.
+├── cdh.toml
+├── files.toml
+└── artifacts/
+    ├── model.safetensors
+    └── workflows/
+```
+
+Save this configuration as `files.toml`.
 
 ```toml
 [[files]]
@@ -77,16 +114,44 @@ source = "artifacts/workflows"
 target = "user/default/workflows"
 ```
 
-- **File or HTTP URL** — Give the full destination filename relative to the ComfyUI directory. [HTTP downloads](downloads.md) also become runtime defaults. Local files enter the image only at build time.
-- **Directory** — Its contents go directly under `target`, including hidden files and empty directories. `.` selects the ComfyUI root. File trees ignore `.dockerignore` rules. Unrelated image files stay in place. File/directory conflicts fail the build.
+Validate and build with the same two layers.
 
-Use real paths without symlinks, junctions or special files. Keep sources outside the build output and avoid overlapping destinations. Use `/` between components. Avoid `..`, backslashes, trailing slashes, control characters and names equal to `.cdh-staging` or starting with `.wh.` in mapped paths.
+```bash
+cdh host validate -f cdh.toml -f files.toml
+cdh host build -f cdh.toml -f files.toml -t my-comfy:dev --load
+```
 
-Files apply after node installation. Overwriting a node file leaves its installed dependencies unchanged. Image files have mode `0644` and directories `0755`. See [copying and locking local files](build-and-lock.md#local-files).
+### Choose a destination
+
+All targets are relative to the ComfyUI directory.
+
+| Source | What to put in `target` | When files arrive |
+| --- | --- | --- |
+| Local file | Full destination filename | Build only |
+| Local directory | Destination directory, or `.` for the ComfyUI root | Build only |
+| [HTTP download](downloads.md) | Full destination filename | Build and runtime by default |
+
+**Check directory contents before building.** A `[[files]]` directory includes hidden files and empty directories. It ignores `.dockerignore` rules.
+
+- Contents go directly under `target`, preserving unrelated files. A file/directory conflict fails the build.
+- cdh writes files after installing nodes. Replacing node files does not reinstall dependencies.
+- Image files use `0644` and directories use `0755`. See [copying and locking](build-and-lock.md#local-files).
+
+### Check paths
+
+- Keep sources separate from the build directory. Use real files and directories without symlinks, junctions or special files.
+- Give each target a separate path. Targets cannot overlap.
+- Use `/` between components. Avoid `..`, backslashes, trailing slashes and control characters.
+- Rename any mapped component called `.cdh-staging` or starting with `.wh.`.
 
 ## Choose versions and packages
 
-Set CUDA, PyTorch and ComfyUI versions in `cdh.toml`. For ComfyUI, choose a release, version constraint, `latest`, `nightly` or full lowercase commit. The commit must descend from the supported v0.11.0 baseline. If you override Python, specify an exact supported stable patch.
+Set CUDA, PyTorch and ComfyUI versions in `cdh.toml`.
+
+- **ComfyUI** accepts a release, a version constraint, `latest`, `nightly` or a full lowercase commit. The selected commit must descend from v0.11.0.
+- **Python** is optional. To override the default, specify an exact supported stable patch version.
+
+### Where to add packages
 
 | Add | Field | Where it goes |
 | --- | --- | --- |
@@ -95,13 +160,31 @@ Set CUDA, PyTorch and ComfyUI versions in `cdh.toml`. For ComfyUI, choose a rele
 | CUDA-specific packages | `pytorch.extra_packages` | Application environment, resolved with torch |
 | Standalone commands | `python.uv_tools` | Isolated environments under `/opt/uv/tools`, commands in `/opt/uv/bin` |
 
-Use named Python requirements such as `numpy>=2,<3` or `name @ https://example.com/package.whl`. Extras and markers refer to the configured Linux `amd64` Python. Inactive entries are skipped. Use public HTTP(S) or Git over HTTP(S) for direct references. Local paths, bare URLs, SSH, editable installs, installer options and metadata markers such as `extra` are unsupported.
+### Python requirements
 
-**Keep tokens out of package URLs and `[system.env]`.** Both can appear in image history. Git and download credentials do not apply to package installation. For compilation and index selection, see [package sources](build-and-lock.md#package-sources).
+| Source | Example |
+| --- | --- |
+| Package index | `numpy>=2,<3` |
+| Public HTTP(S) or Git over HTTP(S) | `name @ https://example.com/package.whl` |
+
+**Keep tokens out of package URLs and `[system.env]`.** Both can appear in image history.
+
+Git and download credentials do not apply to package installation.
+
+- Extras and environment markers are supported. cdh evaluates markers against the image's Linux `amd64` Python and skips inactive entries.
+- Use named requirements. Bare URLs, local paths, SSH sources and editable installs are unsupported.
+- Leave out installer options and metadata-dependent markers such as `extra`.
+
+For compilation and index selection, see [package sources](build-and-lock.md#package-sources).
 
 ## Run build hooks
 
-Nodes install in configuration order. For each node, reference [scripts](../../examples/build-hooks/) by a relative path under `--build-hooks-dir`. Pass the same directory to validate, render and build. Scripts remain in image layers, so keep secrets out of them.
+**Keep secrets out of [hook scripts](../../examples/build-hooks/).** Their source remains in image layers.
+
+1. Reference each script relative to `--build-hooks-dir`.
+2. Pass the same directory to [validate, render and build](build-and-lock.md#include-hooks).
+
+Nodes install in configuration order. Each node runs its own hooks.
 
 | Hook | Runs |
 | --- | --- |
@@ -109,7 +192,10 @@ Nodes install in configuration order. For each node, reference [scripts](../../e
 | `pre_install_hooks` | After checkout or local copy, before reading `requirements.txt` and running `install.py`. For Registry nodes, before Manager installation |
 | `post_install_hooks` | After successful installation and checks |
 
-Hooks run even when optional install files are absent. Bash runs `.sh` scripts and the application Python runs `.py` scripts. Hooks start in the ComfyUI directory. `install.py` starts in the node directory.
+Hooks run even if the node has no optional install files.
+
+- Bash runs `.sh` hooks. The application Python runs `.py` hooks.
+- Hooks start in the ComfyUI directory. `install.py` starts in the node directory.
 
 ## Combine configuration files
 
@@ -124,4 +210,9 @@ cdh reads `-f` files left to right. Relative paths for files, nodes and secret f
 | Files | Match normalized `target`. Merge fields for the same type or replace the entry if the type changes |
 | Credentials | Replace a complete route by equivalent `match` or a complete source by secret name |
 
-Omit a field to inherit it. Use `[]` to clear a list where an empty result is valid. For example, to replace a Python package version constraint, clear the list in one layer and add the desired packages in the next. Different active constraints for the same package can conflict.
+Omit a field to inherit it. Use `[]` to clear a list where an empty result is valid.
+
+**Replacing a Python package version?** Appending a new constraint can conflict with the old one.
+
+1. Clear the package list in a separate layer.
+2. Add the packages you want in the next layer.

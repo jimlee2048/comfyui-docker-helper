@@ -1,6 +1,6 @@
 # Architecture
 
-One Python distribution supplies the host CLI and the helpers installed in each Linux image. The host decides what to build. Docker runs the build. The installed runtime manages ComfyUI within one container.
+One Python distribution supplies the host CLI and the helpers that build and run ComfyUI in a Linux image.
 
 ```mermaid
 flowchart TD
@@ -17,7 +17,11 @@ flowchart TD
     Serve --> App["ComfyUI, downloads and optional SSH"]
 ```
 
-`validate` stops before acquisition. `render` prepares or checks the context. `build` uses the same preparation path before invoking Buildx. At runtime, changing a mount can change the next ComfyUI process without rebuilding the image.
+- `validate` stops before acquisition.
+- `render` prepares or checks the context.
+- `build` uses the same preparation path before invoking Buildx.
+
+At runtime, changing a mount can change the next ComfyUI process without rebuilding the image.
 
 ## Find the owner of a change
 
@@ -38,8 +42,12 @@ All paths below are in [the package](../../src/comfyui_docker_helper/). Start at
 
 ## Dependency direction
 
-Host orchestration supplies providers to planning. Rendering consumes the result. Keep provider calls out of rendering so checking a context cannot silently acquire different inputs. Shared filesystem primitives support all three layers without importing orchestration policy.
+Host orchestration supplies providers to planning. Rendering consumes the plan without calling providers, so a context check cannot silently acquire different inputs.
 
-Linux-only implementations stay outside the host import path. Dockerfile instructions invoke narrow container helpers. A helper receives the part of the build plan it needs, so it can run without importing the host workflow.
+Shared filesystem primitives support all three layers without importing orchestration policy.
+
+Linux-only implementations stay outside the host import path.
+
+Dockerfile instructions invoke narrow container helpers. A helper receives the part of the build plan it needs, so it can run without importing the host workflow.
 
 The [dependency tests](../../tests/unit/host/architecture/test_dependency_direction.py) define the precise import restrictions. Use [Contributing](contributing.md) for environment setup and native-platform expectations.

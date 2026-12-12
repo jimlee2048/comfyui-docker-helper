@@ -2,7 +2,9 @@
 
 [English](build-and-lock.md) | 简体中文
 
-[首次构建](../../README.zh-CN.md#快速开始)直接运行 `cdh host build` 即可。它先准备 Docker 所需的文件目录（**构建上下文**），再调用 Buildx。需要检查、比较或移动这个目录时，才需要单独运行 `render`。
+[首次构建](../../README.zh-CN.md#快速开始)时，直接运行 `cdh host build`。它先准备 Docker 所需的文件目录（**构建上下文**），再调用 Buildx。
+
+如果要检查、比较或移动这个目录，可以单独运行 `cdh host render`。
 
 ```text
 cdh.toml → cdh host build → .cdh/build/current/ → Buildx → my-comfy:dev
@@ -10,40 +12,60 @@ cdh.toml → cdh host build → .cdh/build/current/ → Buildx → my-comfy:dev
                              └─ Dockerfile
 ```
 
-默认目录相对于执行命令时的工作目录。里面的 `config.lock.toml` 记录已经解析的输入，供后续构建复用。若要使用 `--locked`，请保留整个目录。独立的配置可以分别指定不同的 `--context-dir`。
+默认构建目录位于当前工作目录下。目录中的 `config.lock.toml` 记录本次构建选定的输入。
+
+- 要用 `--locked` 重建，请保留**整个目录**。
+- 要分别维护多份独立配置，请用 `--context-dir` 为每份配置指定单独的目录。
 
 ## 复用或更新锁文件
 
-`host render` 支持下表全部模式。`host build` 支持默认、`--locked` 和 `--upgrade-lock`。检查和预览使用 `render`。
+`host build` 和 `host render` 都支持前三种模式。检查和预览请用 `host render`。
 
 | 需求 | 模式 | 结果 |
 | --- | --- | --- |
 | 修改配置后构建 | 默认 | 复用未变的锁定输入，解析新增或变更输入，移除已删除项，写入锁文件和构建目录 |
-| 严格使用已准备且匹配的目录 | `--locked` | 要求锁定输入和目录匹配，不写入，也不向外部来源重新解析。`host build` 随后仍调用 Buildx |
+| 原样复用构建目录 | `--locked` | 不匹配时失败，保留原目录和锁文件 |
 | 更新浮动选择 | `--upgrade-lock` | 重新解析浮动选择，保留未变的精确选择，写入更新后的锁文件和目录 |
 | 检查现有目录是否匹配 | `--check` | 按默认策略解析，比较完整预期结构和本地文件内容。不写入、不构建 |
 | 预览准备结果 | `--dry-run` | 检查输入并输出计划和发布选项。不写入、不构建 |
 
-例如，常规构建完成后，检查默认目录，再按原有锁定结果构建。
+### 检查已有目录
 
 ```bash
 cdh host render -f cdh.toml -o .cdh/build/current --check
+```
+
+`--check` 会比较所有本地文件的内容，包括未锁定的文件。请单独使用此模式。
+
+检查和预览时，cdh 可能需要联网或使用 Docker 解析缺少的输入。
+
+### 按锁文件重建
+
+```bash
 cdh host build -f cdh.toml -t my-comfy:dev --load --locked
 ```
 
-- `--check` 会比较本地文件内容，即使未锁定。`--locked` 检查结构，仅对选择锁定的内容验证摘要。
-- 检查和预览可能联网或使用 Docker 解析缺少的输入。`--locked` 让解析阶段保持离线，后续 Buildx 仍可能下载依赖。
-- `--locked` 和 `--upgrade-lock` 不能同时使用，都可以配合 `--dry-run`。`--check` 单独使用。如果 cdh 提示锁文件无效，删除该锁文件再重新生成。
+- `--locked` 检查目录结构，仅对选择锁定的内容验证摘要。
+- 解析输入时无需联网。后续 Buildx 构建仍可能下载依赖。
+
+预览时，可将 `render --dry-run` 与 `--locked` 或 `--upgrade-lock` 之一搭配使用。两种锁定模式互斥。
+
+若 cdh 提示锁文件无效，请删除该锁文件并重新生成。
 
 ### 锁文件保留什么
 
-锁文件记录所选的直接输入，例如解析后的版本、Git 提交和选择锁定的本地内容。直接软件包 URL 会被视为浮动来源，`--upgrade-lock` 会重新解析，即使 URL 文本中包含版本或提交号。对这类 URL 锁定的是要求及解析出的顶层包版本，不是下载内容或实际获取的 VCS 提交。
+锁文件记录直接输入，例如解析后的版本、Git 提交和选择锁定的本地内容。
+
+**直接用 URL 安装软件包**时，有两点需要注意。
+
+- 锁文件只记录安装要求和解析出的顶层包版本，无法验证下载文件的内容或实际获取的 VCS 提交。
+- 即使 URL 中包含版本或提交号，`--upgrade-lock` 也会重新解析该地址。
 
 间接依赖、钩子、安装器和部署修改可能使同一锁文件产生不同结果。最终 `/opt/cdh/build/manifest.json` 记录构建后执行的检查。
 
 ## 发布镜像
 
-登录镜像仓库并替换示例地址。`--push` 用于推送，`--load` 用于载入本地 Docker。
+本地使用时选 `--load`。要用 `--push` 发布镜像，请先登录镜像仓库，再替换下方示例地址。
 
 ```bash
 cdh host build -f cdh.toml -t registry.example.com/my-comfy:dev --push
@@ -57,7 +79,9 @@ cdh host build -f cdh.toml -t registry.example.com/my-comfy:dev --push
 | `${{ comfyui.commit }}` | 完整提交号 |
 | `${{ comfyui.commit.prefix(n) }}` | 提交号前 12–40 个字符 |
 
-不带标签的镜像名表示 `latest`，解析后的发布目标必须唯一。仅更改标签或加载/推送方式不会改变镜像内容或使已准备的目录失效。多标签推送不是事务操作，部分失败后应检查仓库状态。
+- 省略标签时默认使用 `latest`。解析后的发布目标必须唯一。
+- 更改标签或切换 `--load` 和 `--push` 后，镜像内容不变，原目录仍可复用。
+- 推送多个标签时，如果中途失败，请到仓库确认哪些标签已发布。
 
 ### 共享构建缓存
 
@@ -69,27 +93,41 @@ cdh host build -f cdh.toml -t registry.example.com/my-comfy:dev --push \
   --cache-to "type=registry,ref=registry.example.com/cache/my-comfy:build,mode=max"
 ```
 
-两个选项可单独使用。通过 Docker 或缓存后端的机制认证，不要把凭据嵌入选项值。缓存后端兼容性由 Docker 决定。
+这两个选项可以单独使用。可用的缓存后端取决于 Docker 构建器。
+
+请通过 Docker 或缓存后端认证，避免在选项值中写入凭据。
 
 ## 直接构建已准备的目录
 
-如果保留了 `host build` 生成的目录，跳过下面的 `render` 命令，直接复制该目录即可。
+### 在源机器上准备目录
 
-在源机器上用 `render` 准备目录。将**整个目录**连同隐藏文件复制到构建机。限制目录和缓存的访问权限，其中可能含有本地文件和脚本。
+如果保留了 `host build` 生成的目录，可以跳过这条命令。
 
 ```bash
 cdh host render -f cdh.toml -o .cdh/build/current
 ```
 
-`--overwrite` 只替换有效的 cdh 构建目录。cdh 会先准备完整替代内容，但替换过程中若被中断，输出目录可能暂时不存在，旧目录则留在旁边的备份位置。若诊断报告保留了备份，应先保留它用于恢复，再重试。
+`--overwrite` 只替换有效的 cdh 构建目录。cdh 会先准备好新目录，再切换目录。
 
-对于公开来源，在构建机上进入 `.cdh` 所在目录后执行下列命令。本地来源发生变化时，需要重新准备并复制目录。
+如果切换中断，输出目录可能暂时不存在。请先保留错误信息中提到的同级备份目录，以便恢复，再重试。
+
+### 复制目录并构建
+
+1. 把**整个目录**连同隐藏文件复制到构建机。
+2. 限制目录和缓存的访问权限，两者都可能包含本地文件和脚本。
+3. 如果所有来源均公开，请在构建机上进入 `.cdh` 所在的目录，执行下面的命令。
+
+如果本地来源有变动，构建前需要重新生成并复制目录。
 
 ```bash
 docker buildx build --load -t my-comfy:dev .cdh/build/current
 ```
 
-私有来源建议[通过 cdh 提供凭据](credentials.zh-CN.md)。直接调用 Buildx 时，需要自己提供并清理 Dockerfile 中声明的挂载。例如，Git 规则引用 `github_pat` 时执行下列命令。
+### 直接向 Buildx 提供凭据
+
+私有来源建议[通过 cdh 提供凭据](credentials.zh-CN.md)。直接调用 Buildx 时，需要自己提供并清理生成的 Dockerfile 中声明的挂载。
+
+**通过 HTTPS 访问 Git** 时，可以像下面这样从环境变量读取 `github_pat`。
 
 ```bash
 docker buildx build \
@@ -97,12 +135,25 @@ docker buildx build \
   --load -t my-comfy:dev .cdh/build/current
 ```
 
-下载规则使用名为 `cdh-downloader-credential-<name>` 的文件挂载。不要把令牌作为构建参数，也不要放进构建目录。SSH 需要 `--ssh default` 和相应信任文件，例如在 POSIX shell 中添加 `--secret "type=file,id=cdh-ssh-known-hosts-user,src=$HOME/.ssh/known_hosts"`。其他受支持的挂载 ID 见 Dockerfile。来源不存在的信任文件挂载应省略。SSH 和 HTTPS 输入可以同时使用。
+**下载文件**时，使用名为 `cdh-downloader-credential-<name>` 的文件挂载。不要把令牌写进构建参数或构建目录。
+
+**通过 SSH 访问 Git** 时，可以同时使用 HTTPS 来源。请在构建命令中加入以下选项。
+
+- 用 `--ssh default` 转发默认代理。
+- 用 `--secret` 提供所需的信任文件。挂载 ID 见 Dockerfile，跳过本机不存在的文件。
+
+例如，在 POSIX shell 中，可用下面的选项挂载用户的 known-hosts 文件。
+
+```text
+--secret "type=file,id=cdh-ssh-known-hosts-user,src=$HOME/.ssh/known_hosts"
+```
 
 ## 构建环境
 
-- Docker Engine 需要运行 Linux `amd64` 容器来解析输入。ARM 主机需要模拟支持或 amd64 端点。只切换到远程 Buildx 构建器不会改变 Engine。
-- Buildx 需要能构建 Linux `amd64` 镜像。Windows 可用 Linux 容器模式的 Docker Desktop 或等效端点。使用 Git 来源时安装 Git for Windows。
+解析输入需要 Docker Engine 能运行 Linux `amd64` 容器。构建时需要 Buildx 能生成 Linux `amd64` 镜像。
+
+- **ARM** 主机需要模拟支持或 amd64 的 Engine 端点。只切换远程 Buildx 构建器不会改变 Engine。
+- **Windows** 上使用 Linux 容器模式的 Docker Desktop 或等效端点。使用 Git 来源时还需安装 Git for Windows。
 
 ### 输出和详细度
 
@@ -114,13 +165,22 @@ docker buildx build \
 | `-q` | 隐藏 cdh 提示信息，保留警告、错误及显式请求的数据 |
 | `-v` / `-vv` | 增加操作详情 / 调试详情 |
 
-安静和详细模式不能同时使用。结果与 BuildKit 输出写入 stdout，cdh 进度与诊断写入 stderr。重定向后使用纯文本。安静模式不会隐藏 BuildKit 或子进程输出。
+安静和详细模式只能选一种。安静模式仍会显示 BuildKit 和子进程的输出。
+
+- **stdout** 输出结果和 BuildKit 消息
+- **stderr** 输出 cdh 进度和诊断信息
+
+重定向后输出为纯文本。
 
 ## 本地文件
 
-本地来源及祖先目录都应使用真实路径，符号链接、junction 和特殊文件会被拒绝。macOS 上使用 `/private/tmp`、`/private/var`，避免通常为符号链接的别名。不要让不可信进程在 cdh 读取期间修改所选输入。
+- 本地来源及上级目录都要使用真实路径。cdh 会拒绝符号链接、目录联接点和特殊文件。
+- 在 macOS 上，使用 `/private/tmp` 和 `/private/var` 避开符号链接。
+- 避免不可信进程在 cdh 读取期间修改这些文件。
 
-通常保持 `[cdh].local_file_mode = "auto"` 即可。只有需要指定复制方式时才修改。此设置适用于本地文件、目录内容和本地自定义节点。
+### 选择复制方式
+
+通常保留默认的 `[cdh].local_file_mode = "auto"` 即可。它适用于本地文件、目录内容和本地自定义节点。
 
 | 模式 | 什么时候使用 | 无法快速克隆时 |
 | --- | --- | --- |
@@ -128,7 +188,11 @@ docker buildx build \
 | `clone` | 必须使用写时复制克隆 | 报错，不发布构建目录 |
 | `copy` | 始终复制文件内容 | 不尝试克隆 |
 
-准备好的副本独立于来源。克隆可以节省磁盘空间，Docker 仍需读取文件并把数据传到远程构建器。macOS 克隆保留扩展属性。跨卷或来源带有禁止修改、仅允许追加标记时，`auto` 使用普通复制。权限、存储或 I/O 错误会中止操作。
+准备好的副本独立于来源。克隆可以节省本地磁盘空间，Docker 仍需读取文件并把数据传到远程构建器。
+
+- macOS 上的克隆会保留扩展属性。
+- 跨卷复制或来源带有禁止修改、仅允许追加标记时，`auto` 使用普通复制。
+- 权限、存储或 I/O 错误会中止操作。
 
 ### 内容检查
 
@@ -138,9 +202,9 @@ docker buildx build \
 | `content_lock = true` | 完整读取所选内容并计算摘要，准备目录时校验，并在最终镜像中校验构建文件内容 |
 | `--check` | 流式比较来源与构建目录的字节，包括未锁定文件 |
 
-计算摘要和比较内容时会分块读取完整文件。未锁定的输入可能直到复制、比较或 Docker 使用时才出现读取错误。预览和快速克隆可以在这些读取发生前完成。
+计算摘要和比较内容时会分块读取完整文件。对于未锁定的文件，即使预览或快速克隆成功，后续复制、比较或 Docker 读取时仍可能报错。
 
-本地节点的摘要覆盖安装前选中的源码和根目录 `.dockerignore`。脚本可以修改安装后的文件。见[本地节点](configuration.zh-CN.md#使用-git-或本地源码)。
+[本地节点](configuration.zh-CN.md#使用-git-或本地源码)的摘要覆盖安装前选中的源码和根目录 `.dockerignore`。脚本仍可修改安装后的文件。
 
 ## 加入钩子
 
@@ -155,10 +219,16 @@ cdh host build -f cdh.toml -t my-comfy:dev --load --build-hooks-dir build-hooks
 
 ## 软件源
 
-普通软件包和通用间接依赖使用 `[python].index_url`。PyTorch 组中来自索引的包使用 CUDA 对应的 PyTorch 索引，不回退到普通索引。允许的非核心直接来源保留原地址。受保护的基础包不能用这种方式替换。
+| 软件包 | 来源 |
+| --- | --- |
+| 普通软件包和通用间接依赖 | `[python].index_url` |
+| 从索引安装的 PyTorch 组软件包 | 只使用 CUDA 对应的 PyTorch 索引 |
+| 允许直接指定来源的软件包 | 使用指定的地址，受保护的基础包不能这样替换 |
 
 对于直接来源，cdh 检查安装后的包名和版本。需要复现构建时，请参阅[锁文件的范围](#锁文件保留什么)。
 
 选择包含所需编译器、头文件和库的基础镜像。提供编译器设置不会安装缺少的开发工具。
 
-软件包编译会使用基础镜像和 `[system.env]` 中受支持的代理和工具链设置。软件源通过 Python 和 PyTorch 专用字段配置，解释器路径和依赖约束由 cdh 管理。各工具提供的命令名不能冲突。
+- 编译时会使用基础镜像和 `[system.env]` 中受支持的代理及工具链设置。
+- 通过 Python 和 PyTorch 专用字段配置软件源。解释器路径和依赖约束由 cdh 管理。
+- 确保不同工具提供的命令名互不冲突。

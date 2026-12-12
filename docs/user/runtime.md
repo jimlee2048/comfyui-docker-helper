@@ -22,7 +22,9 @@ For new containers, mount both the model directory and cdh recovery state. With 
 --mount type=volume,source=cdh-state,target=/var/lib/cdh/runtime
 ```
 
-Reuse both volumes on replacement. Mount other [download destinations](downloads.md) separately. Stop the old container first. Only one container can write to these targets and state at a time. Let cdh manage `state.json`.
+- Stop the old container before reusing both volumes. Only one container may write to these targets and the recovery state at a time.
+- Mount other [download targets](downloads.md) separately.
+- Leave `state.json` under cdh control.
 
 ## Mount configuration
 
@@ -33,7 +35,11 @@ Create `runtime/config.toml` on the Docker host. For example, give ComfyUI up to
 shutdown_timeout = 20
 ```
 
-Use a free container name and port. If you already ran the quick start, preserve your data before stopping and removing the old container. This POSIX shell example mounts the **directory** so cdh can see a replacement file. In other shells, supply the absolute host path.
+**Before running the example**, free the container name and port. If the quick-start container is running, save your data before stopping and removing it.
+
+Mount the entire **directory** so cdh sees file replacements.
+
+This example uses a POSIX shell. In other shells, enter the absolute host path directly.
 
 ```bash
 docker run -d --name comfyui --gpus all \
@@ -46,11 +52,24 @@ docker run -d --name comfyui --gpus all \
   my-comfy:dev
 ```
 
-Later sources override earlier ones. Unknown fields or invalid settings prevent startup. Known build-only fields produce a warning and are ignored.
+Later sources take precedence.
 
 ```text
 Built-in defaults → Image defaults → Mounted config.toml → Container environment
 ```
+
+- Unknown fields or invalid settings prevent startup.
+- cdh warns and ignores known build-only fields.
+
+### How mounted configuration merges
+
+| Input | Result |
+| --- | --- |
+| Table | Inherit omitted fields |
+| Ordinary list | Replace the list or clear it with `[]` |
+| Files | Merge by target path |
+| Credential rules | Replace the whole rule for the same matching scope |
+| Named secrets | Replace the whole definition by name |
 
 ## Apply a change
 
@@ -62,15 +81,33 @@ Built-in defaults → Image defaults → Mounted config.toml → Container envir
 | Container environment, port publication or mounts | Recreate the container with the new Docker options |
 | Installed packages, ComfyUI version, baked files or hooks | Rebuild the image, then recreate the container |
 
-Use `docker restart comfyui` to restart the container. To reload application settings without replacing the container, run these commands as its default user.
+**Restart only the application** as the container's default user.
 
 ```bash
 docker exec comfyui cdh container runtime restart
+```
+
+**Restart the entire container** to reload logging settings.
+
+```bash
+docker restart comfyui
+```
+
+**Check application status** after a restart.
+
+```bash
 docker exec comfyui cdh container runtime status
+```
+
+For scripts, request JSON output.
+
+```bash
 docker exec comfyui cdh container runtime status --json
 ```
 
-The application restarts with the original container environment. Passing variables to `docker exec` changes only the client. Keep `/opt/uv/bin` on `PATH`. Use a workflow to verify model and GPU operation.
+Run a workflow to verify that the model and GPU work together.
+
+### What to expect during an application restart
 
 | Situation | Outcome |
 | --- | --- |
@@ -78,38 +115,77 @@ The application restarts with the original container environment. Passing variab
 | Asynchronous downloads | Restart can finish while transfers are still running |
 | Another restart is running | Request fails busy |
 | `Ctrl-C` before acceptance | Cancels the request |
-| `Ctrl-C` after acceptance | Ends the local wait. The operation continues. Check `status` |
+| `Ctrl-C` after acceptance | Ends the local wait. Check `status` for the ongoing operation |
 | Restart fails | Reports failure, cleans up and exits the container nonzero |
 
 ## Environment overrides
 
-Mounted tables inherit omitted fields. Ordinary lists replace the earlier list. `[]` clears it. Files merge by target, credentials replace by matching route, and named secret sources replace as complete definitions. After merging, `SSH_PUB_KEY` appends one key unless it is already present.
-
-Use structured `comfyui.listen` and `comfyui.port`, or `CDH_COMFYUI_LISTEN` and `CDH_COMFYUI_PORT`, for those settings. Do not put `--listen`, `--port`, `--auto-launch` or `--disable-auto-launch` in `extra_args`. `CDH_COMFYUI_EXTRA_ARGS` uses shell-style word parsing without running a shell. `TZ` overrides the image timezone for programs that honor it. Use the following variables for other startup settings.
+The application reuses the container's startup environment on restart. Variables passed to `docker exec` only affect the client.
 
 | Setting | Environment variable |
 | --- | --- |
-| Default downloader and mode | `CDH_DEFAULT_DOWNLOADER`, `CDH_DEFAULT_DOWNLOAD_MODE` |
-| Attempt limit and failure policy | `CDH_DOWNLOAD_MAX_ATTEMPTS`, `CDH_DOWNLOAD_FAILURE_POLICY` |
+| Listen address (`comfyui.listen`) | `CDH_COMFYUI_LISTEN` |
+| Port (`comfyui.port`) | `CDH_COMFYUI_PORT` |
+| Extra arguments | `CDH_COMFYUI_EXTRA_ARGS` |
+| Default downloader | `CDH_DEFAULT_DOWNLOADER` |
+| Default download mode | `CDH_DEFAULT_DOWNLOAD_MODE` |
+| Attempt limit | `CDH_DOWNLOAD_MAX_ATTEMPTS` |
+| Failure policy | `CDH_DOWNLOAD_FAILURE_POLICY` |
 | Shutdown budget | `CDH_SHUTDOWN_TIMEOUT` |
-| SSH access | `SSH_ENABLE`, `SSH_PORT`, `SSH_PASSWORD`, `SSH_PUB_KEY` |
+| SSH service | `SSH_ENABLE`, `SSH_PORT` |
+| SSH credentials | `SSH_PASSWORD`, `SSH_PUB_KEY` |
+| Timezone for programs that honor it | `TZ` |
+
+- Keep `/opt/uv/bin` on `PATH` if you override it.
+- `SSH_PUB_KEY` appends one public key after merging, skipping duplicates.
+- `CDH_COMFYUI_EXTRA_ARGS` splits words using shell syntax without executing a shell.
+- Keep `--listen`, `--port`, `--auto-launch` and `--disable-auto-launch` out of `extra_args`.
 
 The [full example](../../examples/full.toml) documents setting values and the `CDH_LOG_*` recording overrides.
 
 ## Read logs
 
-To see early startup failures, use `docker logs comfyui`. While the container is running, use cdh to read retained output from ComfyUI, hooks and services. **Review logs before sharing.** Child output can contain secrets.
+**Review logs before sharing.** Child-process output can contain credentials.
+
+For early startup failures, check Docker's logs.
+
+```bash
+docker logs comfyui
+```
+
+While the container is running, use cdh to read output from ComfyUI, hooks and services.
+
+**Read the last 200 lines**
 
 ```bash
 docker exec comfyui cdh container runtime logs --tail 200
+```
+
+**Read the last 200 lines and keep watching**
+
+```bash
 docker exec comfyui cdh container runtime logs --tail 200 --follow
+```
+
+**Watch only new output**
+
+```bash
 docker exec comfyui cdh container runtime logs --tail 0 --follow
+```
+
+**Save all retained history**
+
+```bash
 docker exec comfyui cdh container runtime logs > runtime.log
 ```
 
-Without a tail limit, queries return all retained history. `--tail all` does the same. `-n` and `-f` are short forms. `--tail 0 --follow` watches only new output. Following survives application restart, but reconnect after a container restart. `Ctrl-C` ends only the client and returns 130.
+- `-n` is short for `--tail`. Omitting it returns all retained history, just like `--tail all`.
+- `-f` (`--follow`) survives application restarts. Reconnect after a container restart.
+- `Ctrl-C` ends only the client and returns 130.
 
 The client combines captured stdout and stderr on stdout and sends diagnostics to stderr. Separate exec and SSH sessions are outside this history.
+
+### Choose what to record
 
 Select the recording mode under `[cdh.logs]` in the image or mounted TOML.
 
@@ -119,13 +195,21 @@ Select the recording mode under `[cdh.logs]` in the image or mounted TOML.
 | `memory` | Recent output retained in memory. Old files are not read |
 | `none` | No new history. Existing cdh log files can still be read with a warning |
 
-Live-only viewing works in every mode, and recording choices do not disable Docker output. In `none`, history followed by live output warns about the unrecorded interval. With no stored files the query succeeds with an empty result.
+All modes support live output and keep Docker output enabled.
+
+With `none`, a history query succeeds with an empty result if no files exist. When switching from history to live output, cdh warns about the unrecorded interval.
 
 The [log settings](../../examples/full.toml) limit memory and individual files separately. Defaults retain up to 20 MiB of memory payload and 100 MiB of file payload, plus overhead.
 
 ### Persist log files
 
-Memory survives application restart, not container restart. Written files survive restarting the same container. Use a volume or bind mount to retain them when replacing it. tmpfs does not persist.
+| What changes? | What survives? |
+| --- | --- |
+| Restart the application | Memory and recorded files |
+| Restart the same container | Files on persistent storage, including the container's writable layer |
+| Replace the container | Files on a reused volume or bind mount |
+
+Files on tmpfs are temporary.
 
 Mount a parent directory and let cdh create a private child. Add these options to `docker run`.
 
@@ -134,8 +218,10 @@ Mount a parent directory and let cdh create a private child. Add these options t
 --env CDH_LOG_DIRECTORY=/logs/cdh
 ```
 
-- A typical `0755` volume root works as a parent. Use real, safely owned directories without links. The runtime user must own the private child (`0700`) and its files (`0600`). cdh leaves existing mount permissions alone.
-- Stop the old container before reusing the directory. Give each concurrent replica a separate directory. Leave active files and rotation markers under cdh control.
+- Use a safely owned parent directory without links. A typical `0755` volume root works.
+- The runtime user must own the private directory (`0700`) and its files (`0600`). cdh leaves existing mount permissions unchanged.
+- Stop the old container before reusing its directory. Give concurrent replicas separate directories.
+- Leave active files and rotation markers under cdh control.
 
 ### Handle recording and query failures
 
@@ -151,7 +237,9 @@ A recent tail can succeed even when earlier output is missing. Forced shutdown o
 
 ## SSH access
 
-**SSH grants root access.** Sessions inherit the container environment, including credentials. OpenSSH provides `TERM` and `SSH_AUTH_SOCK` for each connection. Enable SSH only for people you trust with those values.
+**SSH grants root access and exposes credentials in the container environment.** Only grant access to people you trust.
+
+OpenSSH supplies `TERM` and `SSH_AUTH_SOCK` for each connection.
 
 1. Set `SSH_ENABLE=true` and supply `SSH_PUB_KEY` or `SSH_PASSWORD` at startup. SSH defaults to off.
 2. For a key, copy one plain OpenSSH `.pub` line without options or a certificate. FIDO Ed25519 and ECDSA P-256 keys are supported.
@@ -163,30 +251,56 @@ A recent tail can succeed even when earlier output is missing. Forced shutdown o
 | Enabled with credentials, but setup fails | Fail container startup |
 | sshd exits after ComfyUI starts | Issue a warning and keep ComfyUI running |
 
-A login shell that reads the system profile enters `WORKSPACE`, falling back to `/root` with a warning if unavailable. A plain remote command such as `ssh root@host pwd` does not read that profile and starts in `/root`.
+- **Login shell** — Reading the system profile opens `WORKSPACE`. If unavailable, the shell warns and falls back to `/root`.
+- **Remote command** — A command like `ssh root@host pwd` skips the profile and starts in `/root`.
 
-Prefer runtime configuration for public keys. Mount the entire `.ssh` directory if needed. A direct `authorized_keys` mount can prevent atomic replacement. Existing root-owned entries must not be group/world writable. Unsafe links, ownership, read-only mounts or other write failures stop startup. cdh creates `.ssh` with `0700` and writes keys with `0600`. Safe existing looser modes warn.
+### Mount SSH keys safely
+
+Prefer runtime configuration for public keys. If a mount is necessary, mount the whole `.ssh` directory so cdh can atomically replace `authorized_keys`.
+
+- Existing entries must belong to root and deny writes by group and others.
+- cdh creates `.ssh` with `0700` and writes keys with `0600`. Looser but safe existing modes trigger a warning.
+- Unsafe links, incorrect ownership, read-only mounts and other write failures prevent startup.
 
 ## Runtime hooks and startup readiness
 
-Bake hooks with `--runtime-hooks-dir`, or mount deployment scripts under `/etc/cdh/runtime/hooks`. Each source has `pre-start.d`, `post-start.d` and `stop.d`. Only direct regular `.sh` and `.py` files run. Other ordinary entries are ignored with warnings, while unsafe entries or read failures stop startup.
+Run only [hooks](../../examples/runtime-hooks/) you trust. Choose where to put them based on when they change.
 
-Baked hooks run before mounted hooks, in lexical filename order within each phase. Shell scripts use Bash and Python scripts use the application interpreter, with `COMFYUI_PATH` as their working directory. Both are trusted code. Mounted hooks are outside the image lock. See [examples](../../examples/runtime-hooks/).
+| Source | How to supply hooks |
+| --- | --- |
+| Image | Pass `--runtime-hooks-dir` at build time |
+| Deployment | Mount `/etc/cdh/runtime/hooks` separately from the image lock |
+
+Each source uses `pre-start.d`, `post-start.d` and `stop.d`.
+
+Within a phase, image hooks run first, then mounted hooks, in lexical filename order per source.
+
+- Put regular files directly in the phase directory. Bash runs `.sh` files and the application interpreter runs `.py` files.
+- Both run in `COMFYUI_PATH`.
+- Other ordinary entries trigger a warning and are skipped. Unsafe entries or read failures prevent startup.
+
+### Startup order
 
 Startup and accepted restarts follow the same sequence.
 
 1. Finish synchronous downloads.
 2. Run pre-start hooks and start optional SSH.
 3. Accept the asynchronous download queue and start ComfyUI.
-4. If post-start hooks exist, wait for readiness and run them.
+4. If post-start hooks exist, wait for the ComfyUI API to respond, then run them.
 
-With post-start hooks, cdh waits for ComfyUI's API to respond before running them. Process exit or timeout fails startup. Without those hooks, it starts ComfyUI without waiting for the API.
+An exit or timeout while waiting fails startup. With no post-start hooks, cdh skips the readiness wait.
 
-If a hook starts a background service and exits, cdh no longer supervises that service. Pair it with a stop hook that requests shutdown through the service's own interface or a validated process identity and waits for exit. This gives the service time to finish its work before the container exits.
+**Background services** outlive the hook that starts them. Once the hook exits, cdh no longer supervises the service.
+
+Add a stop hook that requests shutdown through a service control interface or a verified process identity, then waits for the service to exit.
 
 ## Signals and shutdown
 
-Docker's stop signal reaches cdh through Tini. On the first `SIGTERM` or `SIGINT`, cdh cancels downloads and SSH, runs stop hooks while ComfyUI is available, signals ComfyUI, and waits for its managed processes to exit.
+Tini forwards Docker's stop signal to cdh. On the first `SIGTERM` or `SIGINT`, cdh takes these steps.
+
+1. Cancel downloads and stop SSH.
+2. Run stop hooks while ComfyUI is still available.
+3. Signal ComfyUI and wait for managed processes to exit.
 
 | Setting or event | Effect |
 | --- | --- |
@@ -197,4 +311,6 @@ Docker's stop signal reaches cdh through Tini. On the first `SIGTERM` or `SIGINT
 | Natural ComfyUI exit | Keep the exit status and clean up services without running stop hooks |
 | `shutdown_timeout = -1` | Disable cdh's outer/hook deadlines, not component bounds or Docker's deadline |
 
-Set Docker's `--stop-timeout` or Compose's `stop_grace_period` longer than the cdh budget. For example, allow Docker 30 seconds when cdh has 20. The external hard limit is independent. No cleanup can continue after `SIGKILL`.
+Set Docker `--stop-timeout` or Compose `stop_grace_period` above the total cdh timeout. The example allows 20 seconds for cdh and 30 seconds for Docker.
+
+The external deadline applies independently. Cleanup stops immediately on `SIGKILL`.

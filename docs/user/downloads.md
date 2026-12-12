@@ -9,7 +9,9 @@ Decide when the file should arrive. Use [mounted storage](runtime.md#keep-models
 | Include the model in the image | `cdh.toml` | A failed download fails the build. HTTP entries also become runtime defaults |
 | Fetch on the GPU host | [Mounted config](runtime.md#mount-configuration) | The container checks the target on startup and application restart |
 
-Replace the example URL and filename. The destination is relative to the ComfyUI directory. For authenticated downloads use HTTPX with [build credentials](credentials.md#private-models) or a [runtime token](#rotate-a-runtime-token).
+Replace the example URL and filename. The target is relative to the ComfyUI directory.
+
+For a private model, use HTTPX and supply [build credentials](credentials.md#private-models) or a [runtime token](#rotate-a-runtime-token).
 
 ```toml
 [[files]]
@@ -19,22 +21,34 @@ target = "models/checkpoints/model.safetensors"
 download_mode = "sync"
 ```
 
-Only HTTP files are supported at runtime. Entries with the same normalized target update earlier fields. New targets append. Use `files = []` at the top of the file to clear the list. Follow the [destination rules](configuration.md#add-models-and-workflows).
+At runtime, use HTTP files only. cdh compares [normalized target paths](configuration.md#add-models-and-workflows) when merging entries.
+
+- To change an entry, specify the same target and the fields to update.
+- To append a file, choose a new target.
+- To clear the list, put `files = []` at the top of the configuration file.
 
 ## Handle startup failures
 
-Runtime defaults to `download_failure_policy = "continue"`. Set it under `[cdh]`. `download_max_attempts` includes the first attempt. After ordinary download errors exhaust the attempts, the mode determines what happens.
+**If startup requires the model**, choose `sync` and `fail`.
+
+Set the retry and failure options under `[cdh]`.
+
+- `download_max_attempts` counts the first attempt.
+- `download_failure_policy` defaults to `"continue"`. The table shows what happens after ordinary download errors exhaust the attempts.
 
 | `download_mode` | `continue` | `fail` |
 | --- | --- | --- |
 | `sync` (before pre-start hooks) | Move to the next file | Abort startup |
 | `async` (queued before ComfyUI starts) | Move to the next file | Stop the queue and leave ComfyUI running |
 
-For a required model, choose `sync` and `fail`. Unsafe paths, permissions or file state and failures to save data or recovery state always stop the operation.
+Unsafe paths, permissions or file state always stop the operation. So do failures to save data or recovery state.
 
 ## Replace an existing file
 
-Supply `checksum = "sha256:…"` with 64 hex digits from a trusted source. Only runtime entries accept `overwrite` (default `false`). At build time, a matching checksum lets cdh reuse the file. Otherwise it downloads a replacement.
+For content verification, set `checksum = "sha256:…"` using 64 hexadecimal digits from a trusted source. Without this value, cdh cannot verify the expected digest.
+
+- **At build time**, cdh reuses files with a matching checksum and downloads replacements otherwise.
+- **At runtime**, you can also set `overwrite`. The default is `false`.
 
 | Existing target | `overwrite` | Result |
 | --- | --- | --- |
@@ -44,7 +58,7 @@ Supply `checksum = "sha256:…"` with 64 hex digits from a trusted source. Only 
 | No checksum supplied | `false` | Keep the existing regular file |
 | No checksum supplied | `true` | Replace after the download completes |
 
-The old file stays in place until the replacement is ready. If a later operation fails after replacement, the new file may already be present. Inspect it before retrying. Without a checksum, cdh cannot check the file against an expected content digest.
+The old file stays in place until its replacement is ready. If a later operation fails, check which file is present before retrying.
 
 ## Rotate a runtime token
 
@@ -66,12 +80,24 @@ target = "models/checkpoints/model.safetensors"
 downloader = "httpx"
 ```
 
-Mount the token directory read-only at `/run/secrets` so file replacements remain visible. Deployment-managed links such as Kubernetes Secret projections must resolve to regular files. Limit access by other code running under the same user. See [token format and matching](credentials.md#private-models).
+Mount the token **directory** read-only at `/run/secrets` so the container sees file replacements. See [token format and matching](credentials.md#private-models).
+
+- Deployment-managed links such as Kubernetes Secret projections must resolve to regular files.
+- cdh excludes tokens from state and logs. Limit access by other code running as the same user.
+
+### Replace a file-backed token
 
 1. Replace the mounted source value.
 2. Run `docker exec comfyui cdh container runtime restart`.
 3. Check logs for pending downloads that need the new value.
 
-A value is read when first needed for a protected request and reused until application restart. Completed files that need no request need no token and are not redownloaded merely because it changed. Changing environment-backed values requires recreating the container.
+cdh reads the token on the first protected request and reuses it until the application restarts. Changing the token alone leaves completed downloads untouched.
 
-Missing, unreadable or malformed tokens fail locally without retrying that credential error. HTTP 401/403 responses are ordinary download failures. Synchronous/asynchronous failure policy still applies. cdh excludes tokens from its state and logs. Other code running as the same user can still read secrets available to that user.
+If you supply the token through an **environment variable**, recreate the container to change it.
+
+### Diagnose token failures
+
+| Symptom | What happens |
+| --- | --- |
+| Missing, unreadable or malformed token | Local credential check fails without retrying |
+| HTTP 401 or 403 | Normal download retries and the [failure policy](#handle-startup-failures) apply |

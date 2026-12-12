@@ -1,10 +1,13 @@
-# Field reference. Start with minimal.toml and copy only the settings you need.
-# Replace sample paths and URLs before building. For offline validation, run
+# Field reference
+# Start with minimal.toml and copy only the settings you need.
+# Replace sample paths and URLs before building.
+# Relative host paths use the first -f file's real directory.
+#
+# Validate this example offline from the repository root
 # cdh host validate -f examples/full.toml --build-hooks-dir examples/build-hooks
 #
-# Relative host paths use the first -f file's real directory.
-# See docs/user/configuration.md for layering and docs/user/credentials.md
-# for private sources.
+# Merge rules      docs/user/configuration.md
+# Private sources  docs/user/credentials.md
 
 [compute_platform]
 # Required. CUDA is the supported backend.
@@ -23,7 +26,7 @@ image_distro = "ubuntu24.04"
 # Absolute container paths. Defaults are /workspace and <workspace>/ComfyUI.
 workspace = "/workspace"
 comfyui_path = "/workspace/ComfyUI"
-# Optional apt packages. Package lists append across layers. Clear with [].
+# Optional apt packages append across layers. Use [] to clear the list.
 extra_packages = ["ffmpeg", "libgl1"]
 
 [system.env]
@@ -76,10 +79,13 @@ default_downloader = "aria2"
 default_download_mode = "sync"
 # Includes the first attempt. Default 3.
 download_max_attempts = 3
-# Runtime defaults to continue when omitted. Here fail stops startup for
-# sync errors or stops the async queue. Build downloads must always succeed.
+# Runtime default: continue. This example uses fail.
+#   sync   Stop startup on failure.
+#   async  Stop the queue and leave ComfyUI running.
+# Build downloads must always succeed.
 download_failure_policy = "fail"
-# Seconds to stop the application. Default 8. Set Docker's timeout higher.
+# Allow 8 seconds for shutdown by default.
+# Set Docker's timeout higher.
 # Use -1 to disable cdh's overall and hook deadlines.
 shutdown_timeout = 8
 
@@ -146,8 +152,8 @@ platforms = ["linux/amd64"]
 version = "0.11.0"
 # Optional isolated comfy-cli tool. Default true.
 install_cli = true
-# Registry nodes require Manager (default true). To enable it in the UI,
-# add --enable-manager to extra_args.
+# Registry nodes require Manager, which is installed by default.
+# Add --enable-manager to extra_args to enable its UI.
 install_manager = true
 # Use these fields for --listen and --port. Defaults shown.
 listen = "0.0.0.0"
@@ -228,8 +234,8 @@ post_install_hooks = []
 # pre_install_hooks = []
 # post_install_hooks = []
 
-# HTTP files also become runtime download defaults. Give a full target filename
-# relative to the ComfyUI directory.
+# HTTP files also become runtime download defaults.
+# Include the filename in the target path relative to the ComfyUI directory.
 [[files]]
 type = "http"
 source = "https://raw.githubusercontent.com/comfyanonymous/ComfyUI/master/README.md"

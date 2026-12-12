@@ -102,7 +102,7 @@ Building for another machine? [Push the image to a registry](docs/user/build-and
 The Docker host running `my-comfy:dev` needs all three prerequisites.
 
 - NVIDIA GPU with Turing architecture or newer
-- NVIDIA driver `580.65.06` or later
+- NVIDIA driver compatible with the image’s CUDA version. For the minimal example (CUDA 13.2), we recommend Linux driver `595.58.03` or later.
 - NVIDIA Container Toolkit configured for Docker
 
 Start the container and follow its logs. This port mapping limits access to the local host.

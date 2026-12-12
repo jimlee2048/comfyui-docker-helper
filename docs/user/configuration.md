@@ -14,18 +14,15 @@ Choose one source per node.
 
 | Source | Use it for | Required setting |
 | --- | --- | --- |
-| [Registry](https://registry.comfy.org/) | Published nodes | Enable Manager and give the node ID |
+| [Registry](https://registry.comfy.org/) | Published nodes | Install Manager and give the node ID |
 | Git | A branch, tag or commit | Repository URL, optionally a `ref` |
 | Local directory | Your own source tree | `source` and a unique `target_dir` |
 
 ### Install from the Registry
 
-The minimal example turns Manager off. Save this as `node.toml` next to `cdh.toml` to enable it and install a node.
+The minimal example installs Manager. You can add a Registry node without enabling the Manager UI. Save this as `node.toml` next to `cdh.toml`.
 
 ```toml
-[comfyui]
-install_manager = true
-
 [[comfyui.custom_nodes]]
 type = "registry"
 id = "comfyui-custom-scripts"
@@ -143,8 +140,11 @@ All targets are relative to the ComfyUI directory.
 
 Set CUDA, PyTorch and ComfyUI versions in `cdh.toml`.
 
+- **CUDA and PyTorch** must match. Choose an existing NVIDIA image tag and a PyTorch release that provides wheels for that CUDA channel. For example, CUDA `13.2.x` selects `cu132`.
 - **ComfyUI** accepts a release, a version constraint, `latest`, `nightly` or a full lowercase commit. The selected commit must descend from v0.11.0.
 - **Python** is optional. To override the default, specify an exact supported stable patch version.
+
+With `latest`, cdh selects the latest stable ComfyUI release on the first build. Subsequent builds reuse the locked version by default. Use [`--upgrade-lock`](build-and-lock.md#reuse-or-update-a-lock) to refresh moving selections.
 
 ### Where to add packages
 

@@ -15,7 +15,7 @@ type = "cuda"
 
 [compute_platform.cuda]
 # Choose an existing linux/amd64 image tag with the three settings below.
-version = "13.0.3"
+version = "13.2.1"
 # Default cudnn-devel. Other choices are base, runtime, devel and cudnn-runtime.
 # Check that your packages have the headers and libraries they need.
 image_flavor = "cudnn-devel"
@@ -60,14 +60,13 @@ uv_tools = ["ruff==0.15.18"]
 # uv_tools = ["my-cli @ git+https://github.com/example/my-cli.git@v1.2.3"]
 
 [pytorch]
-# Required torch version. CUDA selects the wheel channel.
-version = "2.12.1"
+# Required torch version. CUDA 13.2.x selects the cu132 wheel channel.
+version = "2.15.0"
 # Default PyTorch wheel index base.
 index_base_url = "https://download.pytorch.org/whl"
 # Optional packages to resolve alongside torch. Leave torch itself out.
-# For a wheel, choose a build matching your torch and CUDA versions.
+# For a direct wheel, use "name @ URL" and match torch, CUDA and Python.
 extra_packages = []
-# extra_packages = ["sageattention @ https://github.com/jimlee2048/SageAttention/releases/download/v2.2.0/sageattention-2.2.0+cu130torch2.13-cp39-abi3-linux_x86_64.whl"]
 
 [cdh]
 # auto tries a copy-on-write clone, then copies if unavailable.
@@ -149,7 +148,7 @@ platforms = ["linux/amd64"]
 [comfyui]
 # Choose a release, constraint, latest, nightly or full lowercase commit.
 # The selected commit must descend from the v0.11.0 baseline.
-version = "0.11.0"
+version = "latest"
 # Optional isolated comfy-cli tool. Default true.
 install_cli = true
 # Registry nodes require Manager, which is installed by default.

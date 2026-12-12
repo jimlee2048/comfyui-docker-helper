@@ -14,18 +14,15 @@
 
 | 来源 | 适用场景 | 必要设置 |
 | --- | --- | --- |
-| [Registry](https://registry.comfy.org/) | 已发布的节点 | 启用 Manager，填写节点 ID |
+| [Registry](https://registry.comfy.org/) | 已发布的节点 | 安装 Manager，填写节点 ID |
 | Git | 指定分支、标签或提交 | 填写仓库 URL，可加 `ref` |
 | 本地目录 | 自己开发的节点 | 填写 `source` 和唯一的 `target_dir` |
 
 ### 从 Registry 安装
 
-最小示例关闭了 Manager。在 `cdh.toml` 旁新建 `node.toml`，启用 Manager 并添加节点。
+使用最小示例构建镜像时，cdh 会安装 Manager。无需开启 Manager 界面就能添加 Registry 节点。在 `cdh.toml` 旁新建 `node.toml`，写入以下内容。
 
 ```toml
-[comfyui]
-install_manager = true
-
 [[comfyui.custom_nodes]]
 type = "registry"
 id = "comfyui-custom-scripts"
@@ -143,8 +140,11 @@ cdh host build -f cdh.toml -f files.toml -t my-comfy:dev --load
 
 在 `cdh.toml` 中指定 CUDA、PyTorch 和 ComfyUI 的版本。
 
+- **CUDA 和 PyTorch** 的版本要匹配。选择已有的 NVIDIA 镜像标签，并确认 PyTorch 在对应的 CUDA 渠道提供 wheel。例如，CUDA `13.2.x` 对应 `cu132`。
 - **ComfyUI** 支持发布版本、版本约束、`latest`、`nightly` 或完整小写提交号。所选提交必须继承 v0.11.0 基线。
 - **Python** 版本可省略。若要更换，请指定支持范围内的稳定版本，含补丁号。
+
+使用 `latest` 时，cdh 在首次构建时选择最新的 ComfyUI 正式版。后续构建默认复用锁定的版本。要更新浮动选择，请使用 [`--upgrade-lock`](build-and-lock.zh-CN.md#复用或更新锁文件)。
 
 ### 软件包写在哪个字段
 

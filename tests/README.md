@@ -16,7 +16,7 @@ Unit and integration tests are subdivided by execution owner:
 - `host/` owns the supported native-host closure: package and root CLI, configuration, shared models and protocols, rendering, host orchestration, filesystem, Git, and Docker/Buildx adapters.
 - `container/` owns helpers that execute only inside the project's Linux image.
 - `distribution/` owns the canonical Linux sdist, archive, verifier, and byte-identity authority. Host-side wheel construction and ordinary package metadata/import behavior remain under `host/`.
-- `support/` owns pytest authorization, the acceptance catalog, and other test-framework contracts.
+- `support/` owns pytest authorization, the acceptance catalog, and CI check selection.
 
 Classify a test by the behavior it executes, not by every production module it imports or by Linux paths represented as data. Split a file only when it exercises more than one execution owner. Test helpers shared across owners live directly under `tests/` so imports and repository-root discovery do not depend on a test file's directory depth.
 
@@ -28,7 +28,7 @@ Give parameterized cases concise, stable IDs when their values are large, binary
 
 ## Platform coverage
 
-For pull requests and `main` pushes limited to [recognized documentation paths](../.github/workflows/ci.yml), only change classification and `CI / Required` run.
+For pull requests and `main` pushes limited to [recognized documentation paths](../tools/ci/classify_changes.py), only change classification and `CI / Required` run.
 
 All other changes, including edits to example TOML comments, use full CI. Manual runs and empty or unavailable diffs also select full CI.
 

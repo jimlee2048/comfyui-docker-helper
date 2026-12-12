@@ -43,7 +43,7 @@ The project uses a `src` layout. See the [architecture responsibility map](archi
 | --- | --- |
 | `src/comfyui_docker_helper/` | Package implementation and owned resources |
 | `tests/` | Unit, integration and opt-in smoke tests; placement follows the testing handbook |
-| `tools/ci/` | Read-only package-build validators |
+| `tools/ci/` | CI change classification and package-build validators |
 | `examples/` | Minimal and comprehensive configurations, hook examples and local fixtures |
 | `docs/user/`, `docs/dev/` | Operator and maintainer guides |
 

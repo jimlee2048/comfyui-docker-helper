@@ -16,11 +16,19 @@ ComfyUI Docker Helper (`cdh`) builds a CUDA image for ComfyUI from a TOML file.
 
 - Choose ComfyUI and PyTorch versions, then add your nodes and models.
 - Reuse locked versions across builds.
-- Run the image on the same machine or a separate GPU host. Use the included `cdh` to manage downloads, hooks and logs.
+- Manage downloads, hooks and logs with the `cdh` command included in the image.
 
-```text
-Build host                      GPU host
-cdh.toml → cdh host build → image → docker run → ComfyUI
+You can build and run the image on the same machine or use a separate GPU host.
+
+```mermaid
+flowchart LR
+    subgraph build["Build host"]
+        config["cdh.toml"] -->|cdh host build| image["Docker image"]
+    end
+    subgraph run["GPU host"]
+        app["ComfyUI"]
+    end
+    image -->|docker run| app
 ```
 
 ## Quick start

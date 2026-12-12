@@ -89,18 +89,13 @@ content_lock = true
 
 如果经常更换模型，建议[在运行时挂载](runtime.zh-CN.md#保留模型和下载状态)。
 
-如果希望镜像自带模型和工作流，按下面的方式准备文件。
+如果希望镜像自带模型和工作流，请在 `cdh.toml` 所在的目录中准备以下文件。
 
-```text
-.
-├── cdh.toml
-├── files.toml
-└── artifacts/
-    ├── model.safetensors
-    └── workflows/
-```
-
-将以下配置保存为 `files.toml`。
+| 相对路径 | 存放内容 |
+| --- | --- |
+| `artifacts/model.safetensors` | 模型文件 |
+| `artifacts/workflows/` | 要加入镜像的工作流文件 |
+| `files.toml` | 下方的配置 |
 
 ```toml
 [[files]]

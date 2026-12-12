@@ -4,18 +4,20 @@ English | [简体中文](build-and-lock.zh-CN.md)
 
 For a [first build](../../README.md#quick-start), use `cdh host build`. It prepares a directory of Docker inputs (the **build context**) and calls Buildx.
 
-Run `cdh host render` separately to inspect, compare or move the context.
-
-```text
-cdh.toml → cdh host build → .cdh/build/current/ → Buildx → my-comfy:dev
-                             ├─ config.lock.toml
-                             └─ Dockerfile
+```mermaid
+flowchart LR
+    config["cdh.toml"] -->|Prepare context| context[".cdh/build/current/"]
+    context -->|Buildx| image["my-comfy:dev"]
 ```
 
-cdh creates the default context under your working directory. The `config.lock.toml` file inside records the inputs selected for the build.
+To inspect, compare or move the context before building, run `cdh host render`. It stops after preparing the directory.
 
-- To reuse the lock with `--locked`, keep the **entire directory**.
-- For independent configurations, give each its own `--context-dir`.
+By default, cdh creates `.cdh/build/current/` under your working directory. Two files explain how the image is built.
+
+- `Dockerfile` contains the instructions Buildx runs to build the image.
+- `config.lock.toml` records the selected inputs.
+
+Keep the **entire directory** to rebuild with `--locked`. For independent configurations, give each its own `--context-dir`.
 
 ## Reuse or update a lock
 

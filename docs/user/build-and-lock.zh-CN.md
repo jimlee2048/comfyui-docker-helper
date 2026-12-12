@@ -4,18 +4,20 @@
 
 [首次构建](../../README.zh-CN.md#快速开始)时，直接运行 `cdh host build`。它先准备 Docker 所需的文件目录（**构建上下文**），再调用 Buildx。
 
-如果要检查、比较或移动这个目录，可以单独运行 `cdh host render`。
-
-```text
-cdh.toml → cdh host build → .cdh/build/current/ → Buildx → my-comfy:dev
-                             ├─ config.lock.toml
-                             └─ Dockerfile
+```mermaid
+flowchart LR
+    config["cdh.toml"] -->|准备构建上下文| context[".cdh/build/current/"]
+    context -->|Buildx| image["my-comfy:dev"]
 ```
 
-默认构建目录位于当前工作目录下。目录中的 `config.lock.toml` 记录本次构建选定的输入。
+如果想先检查、比较或移动构建目录，可以运行 `cdh host render`。这条命令只执行图中的第一步。
 
-- 要用 `--locked` 重建，请保留**整个目录**。
-- 要分别维护多份独立配置，请用 `--context-dir` 为每份配置指定单独的目录。
+默认构建目录 `.cdh/build/current/` 位于当前工作目录下。其中有两个值得关注的文件。
+
+- `Dockerfile` 包含 Buildx 构建镜像时执行的指令。
+- `config.lock.toml` 记录本次构建选定的输入。
+
+要用 `--locked` 重建，请保留**整个目录**。维护多份独立配置时，可以用 `--context-dir` 分别指定构建目录。
 
 ## 复用或更新锁文件
 

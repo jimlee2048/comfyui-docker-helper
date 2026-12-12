@@ -89,18 +89,13 @@ content_lock = true
 
 If you change models often, [mount them at runtime](runtime.md#keep-models-and-download-state).
 
-To include a model and workflows in the image, arrange the files as shown below.
+To include a model and workflows in the image, prepare these paths relative to the directory containing `cdh.toml`.
 
-```text
-.
-├── cdh.toml
-├── files.toml
-└── artifacts/
-    ├── model.safetensors
-    └── workflows/
-```
-
-Save this configuration as `files.toml`.
+| Path | What to put there |
+| --- | --- |
+| `artifacts/model.safetensors` | Your model file |
+| `artifacts/workflows/` | The workflow files to include |
+| `files.toml` | The configuration below |
 
 ```toml
 [[files]]

@@ -52,11 +52,16 @@ docker run -d --name comfyui --gpus all \
   my-comfy:dev
 ```
 
-Later sources take precedence.
+### Which setting takes precedence?
 
-```text
-Built-in defaults → Image defaults → Mounted config.toml → Container environment
-```
+For a given field, the first source that sets it wins.
+
+1. Container environment variables
+2. Mounted `config.toml`
+3. Image defaults
+4. Built-in cdh defaults
+
+**Startup checks**
 
 - Unknown fields or invalid settings prevent startup.
 - cdh warns and ignores known build-only fields.

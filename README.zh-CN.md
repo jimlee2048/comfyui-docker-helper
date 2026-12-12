@@ -16,11 +16,19 @@ ComfyUI Docker Helper（`cdh`）根据一份 TOML 配置构建带 CUDA 的 Comfy
 
 - 选择 ComfyUI 和 PyTorch 版本，添加自定义节点和模型。
 - 下次构建时复用锁定的版本。
-- 在本机或另一台 GPU 主机上运行镜像，用镜像自带的 `cdh` 管理下载、钩子和日志。
+- 使用镜像自带的 `cdh` 管理下载、钩子和日志。
 
-```text
-构建主机                       GPU 主机
-cdh.toml → cdh host build → 镜像 → docker run → ComfyUI
+可以在同一台机器上构建和运行镜像，也可以把镜像交给另一台 GPU 主机运行。
+
+```mermaid
+flowchart LR
+    subgraph build["构建主机"]
+        config["cdh.toml"] -->|cdh host build| image["Docker 镜像"]
+    end
+    subgraph run["GPU 主机"]
+        app["ComfyUI"]
+    end
+    image -->|docker run| app
 ```
 
 ## 快速开始

@@ -6,78 +6,74 @@
 [![PyPI version](https://img.shields.io/pypi/v/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 [![Python versions](https://img.shields.io/pypi/pyversions/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 
-> [!IMPORTANT]
->
-> - 本项目是独立开发的非官方工具，与 ComfyUI 项目没有隶属关系，也未获得其背书。
-> - 本项目尚处于早期开发阶段，暂不保证功能和配置的稳定性。
-> - 本项目的代码、测试和文档均由 AI 编程智能体完成，人类负责需求、方向与审查。
+ComfyUI Docker Helper（`cdh`）能用一份 TOML 配置构建带 CUDA 的 ComfyUI 镜像。你可以选择 ComfyUI 和 PyTorch 版本，加入自定义节点和模型，下次构建时复用锁定的版本。
 
-`comfyui-docker-helper`（`cdh`）是一个用于通过 Docker 使用 ComfyUI 的命令行辅助工具。
+构建和运行可以在不同机器上完成。镜像自带 `cdh`，用于管理 ComfyUI、下载、钩子和日志。
 
-## 主要功能
-
-- 验证并分层组合声明式 TOML 配置。
-- 解析并锁定选定的 Python、PyTorch、ComfyUI、工具、自定义节点和远程文件输入。
-- 使用 Docker Buildx 构建面向 Linux `amd64`、支持 CUDA 的定制 ComfyUI 镜像。
-- 使用宿主机的默认 SSH 代理构建私有 Git 自定义节点。
-- 使用已配置的凭据通过 HTTP(S) 访问私有 Git 自定义节点。
-- 根据所选 ComfyUI 版本或提交为同一次构建生成确定性的发布标签。
-- 添加可选的 Manager、comfy-cli、自定义节点、文件、下载、生命周期钩子和运行时 SSH 访问。
-
-## 宿主机要求
-
-使用 cdh 构建镜像的宿主机需要：
-
-- Python 3.12、3.13 或 3.14。
-- 可正常使用、支持 Buildx 且配置为构建 Linux 容器的 Docker 环境。在 Windows 上，通常使用处于 Linux 容器模式的 Docker Desktop；其他端点必须提供等效的 Linux `amd64` Buildx 支持。不支持 Windows 容器。
-- 当 cdh 需要解析 Git 来源时，需确保 `PATH` 中存在 Git；这包括需要查询仓库的 ComfyUI 版本选择和 Git 自定义节点。Windows 上请安装 Git for Windows。
-
-`cdh host *` 可以在 Linux x86_64/ARM64、Windows x86_64 和 macOS ARM64 上原生运行。生成的 ComfyUI 镜像仍以 Linux `amd64` 为目标，`cdh container *` 在这些 Linux 镜像内运行。下方标准的 `uv tool` 和 `pip` 命令会自动选择所需的平台依赖。
-
-各宿主机平台的 Docker 要求见[构建与锁定](docs/user/build-and-lock.zh-CN.md#宿主机与目标平台)。
-
-## 安装
-
-推荐使用 `uv tool` 安装：
-
-```bash
-uv tool install comfyui-docker-helper
+```text
+构建主机                       GPU 主机
+cdh.toml → cdh host build → 镜像 → docker run → ComfyUI
 ```
 
-也支持使用 `pip` 安装：
-
-```bash
-pip install comfyui-docker-helper
-```
-
-安装后运行 `cdh --help` 查看命令帮助。
+> 本项目为独立开发的非官方工具，与 ComfyUI 项目没有隶属关系，也未获得其背书。项目处于早期开发阶段，功能和配置可能变更。
 
 ## 快速开始
 
-### 构建镜像
+已有 cdh 镜像？直接[在 GPU 主机上运行](#运行-comfyui)。
 
-将仓库中的[最小配置](examples/minimal.toml)保存为 `cdh.toml`，然后验证配置并构建本地镜像：
+### 安装 cdh
+
+在 Linux（x86_64 或 ARM64）、Windows（x86_64）或 macOS（ARM64）上使用 Python 3.12–3.14。推荐用 uv 安装，也可以在虚拟环境中执行 `pip install comfyui-docker-helper`。
+
+```bash
+uv tool install comfyui-docker-helper
+cdh --version
+```
+
+### 构建第一个镜像
+
+将 [minimal.toml](examples/minimal.toml) 保存到一个空目录，命名为 `cdh.toml`。在该目录打开终端，先在本地检查配置。
 
 ```bash
 cdh host validate -f cdh.toml
+```
+
+退出码为 0 表示配置有效。验证成功时可能没有输出。这一步无需 Docker 或联网。
+
+构建前，确保可以在终端调用 Git，Docker Engine 能运行 Linux `amd64` 容器，Buildx 能构建该平台的镜像。使用 Windows 或 ARM 主机时，先检查[构建环境](docs/user/build-and-lock.zh-CN.md#构建环境)。首次构建需要下载基础镜像和依赖。
+
+```bash
 cdh host build -f cdh.toml -t my-comfy:dev --load
 ```
 
-构建成功后，`my-comfy:dev` 会载入本地 Docker 镜像仓库。接着按[启动和停止 ComfyUI](docs/user/runtime.zh-CN.md#启动和停止-comfyui)运行容器、打开界面、检查启动结果并停止。
+构建成功后，本地 Docker 中会出现 `my-comfy:dev`。如果只负责构建，可以到此结束，或[推送到镜像仓库](docs/user/build-and-lock.zh-CN.md#发布镜像)供其他机器使用。
 
-GPU 运行需要满足[运行要求](docs/user/runtime.zh-CN.md#gpu-宿主机要求)的主机。
+### 运行 ComfyUI
 
-## 文档
+在已有该镜像的 Docker 主机上运行。需要 NVIDIA GPU（Turing 或更新架构）、`580.65.06` 或更高版本的驱动和 NVIDIA Container Toolkit 支持。下面的命令只向本机开放界面。
 
-- [配置](docs/user/configuration.zh-CN.md)介绍示例、配置分层、支持的选择，以及可选的应用、工具、节点和钩子设置。
-- [构建与锁定](docs/user/build-and-lock.zh-CN.md)介绍验证、构建、锁定选择、私有来源和可复用构建目录。
-- [运行指南](docs/user/runtime.zh-CN.md)介绍首次启动、设置、持久化、重启、日志和关闭。
-- [开发者文档（英文）](docs/dev/README.md)介绍贡献流程、架构、跨模块契约和文档治理。
-- [中文文档索引](docs/README.zh-CN.md)链接当前可用的所有中文用户指南，以及尚未本地化的英文开发者指南。
-- [测试手册（英文）](tests/README.md)介绍测试层级、成本授权和验收资源。
+```bash
+docker run -d --name comfyui --gpus all -p 127.0.0.1:8188:8188 my-comfy:dev
+docker logs --follow comfyui
+```
 
-运行 `cdh --help` 或 `cdh host --help` 查看当前命令帮助。
+等 ComfyUI 启动后，在该主机打开 [http://localhost:8188](http://localhost:8188)。若页面打不开，先检查启动日志和端口映射。要确认 GPU 能正常工作，请用自己的模型运行一个工作流。
 
-## 许可证
+按 `Ctrl-C` 退出日志查看，容器仍在后台运行。执行下列命令停止容器。
 
-[MIT](LICENSE)
+```bash
+docker stop comfyui
+```
+
+下次用 `docker start comfyui` 启动同一个容器。删除或替换容器前，先[保存需要的数据](docs/user/runtime.zh-CN.md#保留模型和下载状态)。
+
+## 接下来
+
+- [添加节点、模型和软件包](docs/user/configuration.zh-CN.md)
+- [复用锁文件或发布镜像](docs/user/build-and-lock.zh-CN.md)
+- [修改设置、重启或查看日志](docs/user/runtime.zh-CN.md)
+- [浏览全部指南和示例](docs/README.zh-CN.md) · [参与开发（英文）](docs/dev/README.md)
+
+## 关于项目
+
+项目的全部代码、测试和文档均由 AI 编程智能体完成，人类负责需求、方向与审查。项目采用 [MIT 许可证](LICENSE)。

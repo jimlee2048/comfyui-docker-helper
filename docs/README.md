@@ -2,24 +2,24 @@
 
 English | [简体中文](README.zh-CN.md)
 
-## Choose your task
+[Install cdh and build an image](../README.md#quick-start) · [Run an existing image](../README.md#run-comfyui)
 
-| I want to… | Start here |
+## Build an image
+
+| Task | Start here |
 | --- | --- |
-| Install cdh and build my first image | [Quick start](../README.md#quick-start) |
-| Start ComfyUI, open the UI and stop the container | [First run](user/runtime.md#start-and-stop-comfyui) |
-| Combine configurations or add nodes and models | [Configuration](user/configuration.md) |
-| Choose locking, private-source access or build caching | [Build and lock](user/build-and-lock.md) |
-| Change settings, preserve data, restart or read logs | [Run and operate ComfyUI](user/runtime.md) |
-| Look up a configuration field | [Annotated example](../examples/full.toml) |
+| Customize ComfyUI | [Nodes](user/configuration.md#add-a-custom-node) · [Models and workflows](user/configuration.md#add-models-and-workflows) · [Packages](user/configuration.md#choose-versions-and-packages) · [Hooks](user/configuration.md#run-build-hooks) |
+| Share configuration | [Merge rules](user/configuration.md#combine-configuration-files) · [Field reference](../examples/full.toml) |
+| Repeat a build | [Lock modes](user/build-and-lock.md) · [Local files](user/build-and-lock.md#local-files) · [Prepared directories](user/build-and-lock.md#build-a-prepared-directory) |
+| Use private sources | [Git and model credentials](user/credentials.md) |
+| Publish an image | [Tags and cache](user/build-and-lock.md#publish-an-image) |
 
-## Work on cdh
+## Operate a container
 
-| Task | Guide |
-| --- | --- |
-| Set up development and prepare a change | [Contributing](dev/contributing.md) |
-| Find the component that owns a change | [Architecture](dev/architecture.md) |
-| Preserve a cross-module invariant | [Contracts](dev/contracts.md) |
-| Select tests and manage their cost/resources | [Testing handbook](../tests/README.md) |
-| Publish a package release or recover from failure | [Releasing](dev/releasing.md) |
-| Maintain documentation | [Developer documentation](dev/README.md) |
+- [Mount storage and configuration](user/runtime.md#keep-models-and-download-state) · [Apply changes](user/runtime.md#apply-a-change)
+- [Download models](user/downloads.md) · [Rotate tokens](user/downloads.md#rotate-a-runtime-token)
+- [Inspect logs](user/runtime.md#read-logs) · [Enable SSH](user/runtime.md#ssh-access) · [Run hooks](user/runtime.md#runtime-hooks-and-startup-readiness)
+
+## Develop cdh
+
+[Developer guides](dev/README.md) · [Testing](../tests/README.md) · [Releases](dev/releasing.md)

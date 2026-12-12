@@ -6,78 +6,74 @@ English | [简体中文](README.zh-CN.md)
 [![PyPI version](https://img.shields.io/pypi/v/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 [![Python versions](https://img.shields.io/pypi/pyversions/comfyui-docker-helper.svg)](https://pypi.org/project/comfyui-docker-helper/)
 
-> [!IMPORTANT]
->
-> - This is an independent, unofficial project. It is not affiliated with or endorsed by the ComfyUI project.
-> - This project is in early development; features and configuration are not guaranteed to remain stable.
-> - All code, tests, and documentation in this project are produced by AI coding agents, with humans providing requirements, direction, and review.
+ComfyUI Docker Helper (`cdh`) builds a CUDA image for ComfyUI from a TOML file. Choose the ComfyUI and PyTorch versions, add custom nodes and models, then reuse the locked inputs for your next build.
 
-`comfyui-docker-helper` (`cdh`) is a command-line helper for using ComfyUI with Docker.
+You can build and run on different machines. The image includes cdh to manage ComfyUI, downloads, hooks and logs.
 
-## Features
-
-- Validate and layer declarative TOML configurations.
-- Resolve and lock selected Python, PyTorch, ComfyUI, tool, custom-node, and remote-file inputs.
-- Build customized CUDA-backed ComfyUI images for Linux `amd64` with Docker Buildx.
-- Use the host's default SSH agent to build private direct-Git custom nodes.
-- Authenticate private direct-Git custom nodes over HTTP(S) with configured credentials.
-- Publish one build under deterministic tags derived from its accepted ComfyUI release or commit.
-- Add optional Manager, comfy-cli, custom nodes, files, downloads, lifecycle hooks, and runtime SSH access.
-
-## Host requirements
-
-To build images with cdh, the host needs:
-
-- Python 3.12, 3.13, or 3.14.
-- A working Docker installation with Buildx configured to build Linux containers. On Windows, normally use Docker Desktop in Linux container mode; another endpoint must provide equivalent Linux `amd64` Buildx support. Windows containers are not supported.
-- Git on `PATH` when cdh must resolve Git-backed sources, including ComfyUI selectors that query the repository and direct-Git custom nodes. On Windows, install Git for Windows.
-
-`cdh host *` runs natively on Linux x86_64/ARM64, Windows x86_64, and macOS ARM64. The generated ComfyUI images still target Linux `amd64`, and `cdh container *` runs inside those Linux images. The standard `uv tool` and `pip` commands below select the required platform dependencies automatically.
-
-See [Build and lock](docs/user/build-and-lock.md#host-and-target-platforms) for Docker requirements on each host platform.
-
-## Install
-
-Install with `uv tool` (recommended):
-
-```bash
-uv tool install comfyui-docker-helper
+```text
+Build host                      GPU host
+cdh.toml → cdh host build → image → docker run → ComfyUI
 ```
 
-Installation with `pip` is also supported:
-
-```bash
-pip install comfyui-docker-helper
-```
-
-Run `cdh --help` after installation.
+> This independent project is unaffiliated with ComfyUI and has no official endorsement. Features and configuration may change during early development.
 
 ## Quick start
 
-### Build an image
+Already have a cdh image? [Start it on a GPU host](#run-comfyui).
 
-Save the repository's [minimal configuration](examples/minimal.toml) as `cdh.toml`, then validate it and build a local image:
+### Install cdh
+
+Use Python 3.12–3.14 on Linux (x86_64 or ARM64), Windows (x86_64) or macOS (ARM64). Install with uv, or use `pip install comfyui-docker-helper` in a virtual environment.
+
+```bash
+uv tool install comfyui-docker-helper
+cdh --version
+```
+
+### Build your first image
+
+Save [minimal.toml](examples/minimal.toml) as `cdh.toml` in an empty directory. Open a terminal there and check the configuration locally.
 
 ```bash
 cdh host validate -f cdh.toml
+```
+
+An exit code of 0 means the configuration is valid. Validation can be silent and needs neither Docker nor network access.
+
+For the build, put Git on `PATH` and make sure Docker Engine can run Linux `amd64` containers and Buildx can build them. Check the [Windows and ARM requirements](docs/user/build-and-lock.md#build-hosts) if applicable. The first build downloads the base image and dependencies.
+
+```bash
 cdh host build -f cdh.toml -t my-comfy:dev --load
 ```
 
-A successful build loads `my-comfy:dev` into the local Docker image store. Next, follow [Start and stop ComfyUI](docs/user/runtime.md#start-and-stop-comfyui) to launch the container, open its UI, inspect startup and stop it.
+A successful build loads `my-comfy:dev` into local Docker. If you build for another machine, you can stop here or [push to a registry](docs/user/build-and-lock.md#publish-an-image).
 
-GPU execution requires a host meeting the [runtime requirements](docs/user/runtime.md#gpu-host-requirements).
+### Run ComfyUI
 
-## Documentation
+On the Docker host with the image, use an NVIDIA GPU (Turing or newer), driver `580.65.06` or later and NVIDIA Container Toolkit support. The example publishes the UI only on that machine.
 
-- [Configuration](docs/user/configuration.md) explains examples, layering, supported selections, and optional application, tool, node, and hook inputs.
-- [Build and lock](docs/user/build-and-lock.md) covers validation, rendering, building, lock choices, private inputs, and reusable contexts.
-- [Runtime](docs/user/runtime.md) covers first startup, settings, persistence, restart, logs, and shutdown.
-- [Developer documentation](docs/dev/README.md) covers contribution workflow, architecture, cross-module contracts, and documentation governance.
-- The [documentation index](docs/README.md) links every user and developer guide currently available.
-- The [testing handbook](tests/README.md) covers test layers, cost authorization, and acceptance resources.
+```bash
+docker run -d --name comfyui --gpus all -p 127.0.0.1:8188:8188 my-comfy:dev
+docker logs --follow comfyui
+```
 
-Run `cdh --help` or `cdh host --help` for current command help.
+Open [http://localhost:8188](http://localhost:8188) on the host once ComfyUI starts. If the page fails to load, check the startup log and port mapping. To verify GPU execution, run a workflow with your own model.
 
-## License
+Press `Ctrl-C` to leave the log viewer. The container keeps running. Run the following command to stop it.
 
-[MIT](LICENSE)
+```bash
+docker stop comfyui
+```
+
+Use `docker start comfyui` to run the same container again. [Save your data](docs/user/runtime.md#keep-models-and-download-state) before removing or replacing it.
+
+## Next steps
+
+- [Add nodes, models and packages](docs/user/configuration.md)
+- [Reuse a lock or publish images](docs/user/build-and-lock.md)
+- [Change settings, restart or read logs](docs/user/runtime.md)
+- [Browse all guides and examples](docs/README.md) · [Contribute](docs/dev/README.md)
+
+## About
+
+AI coding agents produce all code, tests and documentation. Humans provide requirements, direction and review. [MIT license](LICENSE).

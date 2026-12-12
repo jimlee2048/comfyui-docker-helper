@@ -1,205 +1,129 @@
-# Comprehensive annotated ComfyUI Docker Helper configuration reference.
-# Its active TOML remains offline-validatable, but this file is not an
-# end-to-end build or acceptance profile. Copy it and remove fields you do not
-# need; fields omitted from minimal.toml are included here for reference.
+# Field reference
+# Start with minimal.toml and copy only the settings you need.
+# Replace sample paths and URLs before building.
+# Relative host paths use the first -f file's real directory.
+#
+# Validate this example offline from the repository root
+# cdh host validate -f examples/full.toml --build-hooks-dir examples/build-hooks
+#
+# Merge rules      docs/user/configuration.md
+# Private sources  docs/user/credentials.md
 
 [compute_platform]
-# Required. Supported: "cuda".
+# Required. CUDA is the supported backend.
 type = "cuda"
 
 [compute_platform.cuda]
-# Required. Numeric CUDA version used in the nvidia/cuda base image tag.
+# Choose an existing linux/amd64 image tag with the three settings below.
 version = "13.0.3"
-# Default: "cudnn-devel". Supported: "base", "runtime", "devel",
-# "cudnn-runtime", "cudnn-devel".
-# Selecting a resolvable "base" or "runtime" image does not promise development
-# headers or cuDNN; dependent install, build, or runtime gates may fail without
-# fallback.
+# Default cudnn-devel. Other choices are base, runtime, devel and cudnn-runtime.
+# Check that your packages have the headers and libraries they need.
 image_flavor = "cudnn-devel"
-# Default: "ubuntu24.04". Supported: "ubuntu22.04", "ubuntu24.04".
-# The exact constructed tag must exist upstream for linux/amd64.
+# Default ubuntu24.04. Also supports ubuntu22.04.
 image_distro = "ubuntu24.04"
 
 [system]
-# Default: "/workspace". Must be an absolute POSIX container path.
+# Absolute container paths. Defaults are /workspace and <workspace>/ComfyUI.
 workspace = "/workspace"
-# Default: workspace + "/ComfyUI". Must be absolute and must not equal workspace.
 comfyui_path = "/workspace/ComfyUI"
-# Extra apt packages installed after the default OS package set. Across layered
-# files, omission inherits; new package names append in first-occurrence order;
-# an exact name repeated across layers is kept once; and a later [] resets the
-# list. An item already installed by cdh warns and is omitted from the effective
-# install request; duplicates owned by one user-authored list remain invalid.
+# Optional apt packages append across layers. Use [] to clear the list.
 extra_packages = ["ffmpeg", "libgl1"]
 
 [system.env]
-# Values become Dockerfile ENV entries and may appear in image history/logs.
-# Do not put secrets here unless that exposure is acceptable.
-# UV_* and PIP_* names are reserved to cdh package and tool authority.
+# Use non-secret values only. They can appear in image history and logs.
+# cdh reserves UV_* and PIP_* for package management.
 EXAMPLE_PROFILE = "full"
-# This example bakes a timezone default into the image. Omit TZ to preserve the
-# selected base image's default behavior.
 TZ = "Etc/UTC"
 
 [system.ssh]
-# Default: false. Enable at runtime with SSH_ENABLE=true when SSH access is
-# required. Host keys are generated when the container starts.
+# SSH grants root access. Leave it off unless needed (SSH_ENABLE at startup).
 enable = false
-# Default: 22. Override with SSH_PORT at container startup.
+# Default 22. Override with SSH_PORT.
 port = 22
-# Leave empty in image config. SSH_PASSWORD can set a runtime-only root password.
+# Leave empty in the image. Supply SSH_PASSWORD at startup if needed.
 password = ""
-# Copy plain, non-certificate public-key lines from OpenSSH-generated .pub
-# output without authorized_keys options. FIDO Ed25519 and ECDSA P-256 keys
-# are supported.
-# SSH_PUB_KEY can append one runtime-only public key. Across layered TOML files,
-# omission inherits this whole list, a later non-empty list replaces it, and []
-# clears it.
-# The winning host list is trimmed, empty entries are dropped, and duplicate
-# type-plus-base64 identities retain the first complete line and optional
-# comment. Each later non-empty duplicate warns without printing key material.
+# Plain OpenSSH public keys without options. SSH_PUB_KEY appends one at startup.
 pub_keys = []
 
 [python]
-# Default: "3.13.14". Must be an exact stable CPython patch.
+# Exact stable CPython patch. The value shown is the default.
 version = "3.13.14"
-# Default: "latest". Accepts an exact stable X.Y.Z or "latest"; cdh derives
-# the official Debian-slim uv image tag and locks its exact descriptor.
+# Use latest (default) or an exact stable uv version.
 uv_version = "latest"
-# Default: "https://pypi.org/simple". Used by ordinary cdh-controlled Python
-# resolution and installation. Index-backed PyTorch-group members use their
-# derived explicit PyTorch source instead.
+# Default index for ordinary dependencies.
 index_url = "https://pypi.org/simple"
-# python.extra_packages, python.uv_tools, and pytorch.extra_packages accept a
-# standard named PEP 508 requirement: a name with optional extras, specifiers,
-# and target marker, or name[extras] @ URL. Public https/http and Git over those
-# transports are supported. Bare URLs, local/file/editable/SSH inputs, raw
-# installer options, URL userinfo, and metadata-only marker contexts are rejected.
-# Markers use the configured CPython Linux/amd64 target, never the host.
-# Entries whose markers are inactive for that target are not resolved or installed.
-# Extra Python packages installed into the final virtualenv after PyTorch.
-# Across layered files, omission inherits; new canonical requirements append;
-# only a complete canonical requirement repeat is kept once; and [] resets.
-# Requirements with different extras, selectors, direct sources, or markers remain
-# available for target evaluation. Conflicting declarations that are active for the
-# target are rejected instead of silently replacing one another.
+# Use named Python requirements. Markers use the Linux amd64 target.
+# Keep direct HTTP(S) and Git URLs public and free of credentials.
 extra_packages = ["numpy"]
-# Standalone CLI distributions installed into isolated uv tool environments.
-# Named direct references use the same supported public transport boundary.
-# Layered composition and [] reset follow python.extra_packages semantics.
+# Install tools in separate environments. Use one uv_tools list per file.
 uv_tools = ["ruff==0.15.18"]
-# Named Git tool example (ordinary public configuration, not a Secret):
 # uv_tools = ["my-cli @ git+https://github.com/example/my-cli.git@v1.2.3"]
 
 [pytorch]
-# Required. Installs torch==version from the CUDA wheel index inferred from CUDA.
-# The lock and image retain the resolver's complete exact version, including
-# the derived local channel label (for example, torch==2.12.1+cu130).
+# Required torch version. CUDA selects the wheel channel.
 version = "2.12.1"
-# Default: "https://download.pytorch.org/whl". Combined with the CUDA wheel tag.
+# Default PyTorch wheel index base.
 index_base_url = "https://download.pytorch.org/whl"
-# Additional PyTorch-source packages merged with torch and target-active
-# protected requirements from the exact ComfyUI checkout as one exact group.
-# Index-backed members use the derived PyTorch index. Non-protected named direct
-# references keep their authored source. Generic transitive dependencies use
-# [python].index_url. Do not include protected foundation packages such as torch.
-# Layered composition and [] reset follow python.extra_packages semantics.
+# Optional packages to resolve alongside torch. Leave torch itself out.
+# For a wheel, choose a build matching your torch and CUDA versions.
 extra_packages = []
-# Named wheel example (ordinary public configuration, not a Secret):
 # extra_packages = ["sageattention @ https://github.com/jimlee2048/SageAttention/releases/download/v2.2.0/sageattention-2.2.0+cu130torch2.13-cp39-abi3-linux_x86_64.whl"]
 
 [cdh]
-# Host-only materialization for local files and regular members of local trees.
-# Default: "auto". Supported:
-# "auto" (try copy-on-write clone, then copy only when unavailable), "clone"
-# (require clone support), and "copy" (always stream-copy).
+# auto tries a copy-on-write clone, then copies if unavailable.
+# Use clone to require cloning or copy to always copy bytes.
 local_file_mode = "auto"
-# Default: "aria2". Supported: "aria2", "httpx".
-# Per-file downloader values override this default.
+# Per-file settings override these defaults. Choose aria2 or httpx.
 default_downloader = "aria2"
-# Default: "sync". Supported: "sync", "async".
-# Per-file download_mode values override this default.
+# sync waits before startup. async queues work in the background at runtime.
 default_download_mode = "sync"
-# Default: 3. Total backend invocations per file during each build or container
-# start/restart.
+# Includes the first attempt. Default 3.
 download_max_attempts = 3
-# Runtime-only. An explicitly configured value is baked into the image; when
-# omitted, the runtime default is "continue". Build downloads are always
-# required and fail the build regardless of this setting.
-# Supported: "continue", "fail".
+# Runtime default: continue. This example uses fail.
+#   sync   Stop startup on failure.
+#   async  Stop the queue and leave ComfyUI running.
+# Build downloads must always succeed.
 download_failure_policy = "fail"
-# Default: 8. Total budget for stopping the current ComfyUI instance during an
-# external stop or manual runtime restart; -1 disables cdh outer/hook deadlines.
-# A repeated SIGTERM/SIGINT immediately force-stops all managed runtime work.
-# A hook-started background service should have a paired stop hook that closes
-# and waits for it; cdh does not supervise the service after the start hook exits.
+# Allow 8 seconds for shutdown by default.
+# Set Docker's timeout higher.
+# Use -1 to disable cdh's overall and hook deadlines.
 shutdown_timeout = 8
 
 [cdh.logs]
-# Runtime recording defaults, baked into the image; the same table is accepted
-# in /etc/cdh/runtime/config.toml. Nested overrides inherit omitted fields.
-# Settings take effect at container startup, not at a manual runtime restart.
-# Default: "file". Supported: "none", "memory", "file" (exact strings).
-# "none" retains no new history; logs can still read existing owned files.
-# "memory" retains this controller's bounded tail only.
-# "file" also writes raw rotating files asynchronously; storage failure leaves
-# memory recording active until the container restarts. Primary/live output
-# remains available in every mode. Override with CDH_LOG_MODE.
+# Defaults shown. Restart the container to apply log changes.
+# CDH_LOG_MODE accepts file, memory or none. Docker output stays live.
 mode = "file"
-# Default: "/var/log/cdh". Dedicated canonical absolute POSIX container path,
-# other than /; no .., redundant / or . segments, trailing /, or controls.
-# Existing directory/files must belong to the runtime UID with 0700/0600 modes.
-# Mount a parent and choose a private child, e.g. volume:/logs and /logs/cdh.
-# Override with CDH_LOG_DIRECTORY. Host validation does not inspect this path.
+# CDH_LOG_DIRECTORY must be a private directory. Mount its parent.
 directory = "/var/log/cdh"
-# Default: 20 MiB. Independently limits memory payload AND each file's payload;
-# increasing this setting also increases the permitted memory history.
-# Positive integer bytes or quoted ASCII digits with an optional B, k/m/g,
-# KiB/MiB/GiB suffix; suffixes are case-insensitive and use powers of 1024.
-# 20_971_520, 20971520, "20971520", "20m", and "20MiB" are equivalent.
-# Fractions, booleans, whitespace, and KB/MB/GB suffixes are rejected.
-# Override with CDH_LOG_MAX_SIZE using the same string syntax.
+# CDH_LOG_MAX_SIZE limits memory and each file separately.
+# Use positive bytes or a string such as 20m or 20MiB.
 max_size = "20m"
-# Default: 5. Positive integer, including the active file. Defaults permit
-# 100 MiB retained file payload plus 20 MiB memory payload; queue, metadata,
-# and reader allocations are separately bounded and are additional overhead.
-# Override with CDH_LOG_MAX_FILES using positive decimal digits.
-# Supplied fields remain strictly validated even in modes that do not use them.
+# CDH_LOG_MAX_FILES includes the active file.
 max_files = 5
 
 [cdh.downloader.httpx]
-# Default: 60. Seconds for each HTTPX request attempt.
+# Seconds per request attempt. Default 60.
 timeout = 60
 
 [cdh.downloader.aria2]
-# Default: 6800. Container-local aria2 RPC port used during file downloads.
+# Container RPC port and connection settings. Defaults shown.
 rpc_port = 6800
-# Default: 16. aria2 split count.
 split = 16
-# Default: 16. aria2 max connections per server.
 max_connection_per_server = 16
-# Default: "1M". aria2 minimum split size.
 min_split_size = "1M"
-# Default: true. Allow aria2 to reuse exact cdh-owned partial state. HTTPX does
-# not resume, and any clean fallback still consumes the next available attempt.
+# Reuse partial aria2 downloads. HTTPX always starts fresh.
 resume_download = true
 
-# Optional build-only downloader credentials. To opt in, uncomment a Secret
-# definition together with every complete route that references it. If any build
-# [[files]] entry resolves to HTTPX, host build requires every distinct Secret
-# referenced by all active downloader routes.
-# Build routes and Secret sources are never baked into runtime configuration.
+# Optional HTTPX build credentials. Uncomment each route with its source.
+# The longest matching path wins. Provide runtime credentials separately.
 #
 # [secrets.example_download_env]
 # env = "CDH_EXAMPLE_DOWNLOAD_TOKEN"
 #
 # [secrets.example_download_file]
-# Relative host Secret files use the first -f file's real parent as their base.
 # file = "secrets/example-download-token"
 #
 # [[cdh.downloader.credentials]]
-# Exact scheme/host/effective port plus raw path-segment prefix. Query selectors
-# are unsupported. Longest match wins independently for every HTTPX request.
 # match = "https://models.example.test/private/"
 # type = "bearer"
 # token = { secret = "example_download_env" }
@@ -210,118 +134,75 @@ resume_download = true
 # token = { secret = "example_download_file" }
 
 [build]
-# Optional for render. Required by host build when no CLI -t/--tag is supplied.
-# Expressions use the accepted ComfyUI identity. release has no leading v;
-# commit.prefix(n) accepts 12 through 40 characters.
-# Across layered files, omission inherits this whole list, a later non-empty
-# list replaces it, and [] clears it.
+# Supply tags here or with -t. Release tags require a ComfyUI release.
+# Commit prefixes accept 12 to 40 characters.
 tags = [
     "registry.example.com/my-comfy:latest",
     "registry.example.com/my-comfy:v${{ comfyui.release }}",
     "registry.example.com/my-comfy:custom-${{ comfyui.commit.prefix(12) }}",
 ]
-# Default: "load". Supported: "load", "push".
+# load (default) for local Docker or push for a registry.
 output = "load"
-# The current schema accepts exactly this ordered target list.
-# Across layered files, omission inherits this whole list and a later list
-# replaces it. [] clears the inherited value before effective validation, but
-# the current schema rejects an empty effective platform list.
+# Supported image target, including when building on ARM.
 platforms = ["linux/amd64"]
 
 [comfyui]
-# Required. Supported: "latest", "nightly", a full lowercase commit, semver,
-# v-prefixed semver, or PEP 440-style constraints such as ">=0.11.0,<1".
-# Every resolved checkout must descend from the immutable v0.11.0 floor.
+# Choose a release, constraint, latest, nightly or full lowercase commit.
+# The selected commit must descend from the v0.11.0 baseline.
 version = "0.11.0"
-# Default: true. Installs the latest target-compatible stable comfy-cli >=1.7.0
-# as an isolated user tool; cdh does not invoke it during an image build.
+# Optional isolated comfy-cli tool. Default true.
 install_cli = true
-# Default: true. Installs the exact checkout-declared Manager package and
-# /opt/venv/bin/cm-cli capability. This does not add --enable-manager to runtime
-# arguments. Must be true when Registry custom_nodes are configured.
+# Registry nodes require Manager, which is installed by default.
+# Add --enable-manager to extra_args to enable its UI.
 install_manager = true
-# Default: "0.0.0.0". cdh owns the final ComfyUI --listen argument.
+# Use these fields for --listen and --port. Defaults shown.
 listen = "0.0.0.0"
-# Default: 8188. cdh owns the final ComfyUI --port argument.
 port = 8188
-# Default: []. Additional ComfyUI CLI arguments appended after cdh-owned
-# startup flags. Do not include --listen, --port, --auto-launch, or
-# --disable-auto-launch here.
-# Across layered files, omission inherits this whole list, a later non-empty
-# list replaces it, and [] clears it.
+# Leave listen, port and auto-launch switches to cdh.
 extra_args = []
 
+# Copy one node example at a time. Manager installs Registry nodes.
 [[comfyui.custom_nodes]]
-# Registry custom node installed with ComfyUI-Manager.
 type = "registry"
-# Required for registry nodes. Lowercase-only ID comparison identifies the
-# Registry resource: case variants overlay, while punctuation variants remain
-# distinct resources. Distinct resources that collide as one normalized
-# installed Python distribution are rejected during effective validation.
 id = "comfyui-custom-scripts"
-# Default: unset. Use "latest", a registry-supported version selector, or
-# PEP 440-style constraints such as ">=1.0.0,<2.0.0" where applicable.
+# Optional version or constraint.
 version = "latest"
-# Hook paths are relative to the explicit --build-hooks-dir, preserve any safe
-# user-defined subdirectory structure, must not contain "..", and must end in
-# .sh or .py. Shell hooks run with bash; Python hooks run with the venv Python.
-# Each hook list is replaced as a whole across layers: omission inherits, a
-# later non-empty list replaces, and [] clears it.
-# Registry hooks surround the Manager installation command.
+# Hook paths are relative to --build-hooks-dir. Use trusted .sh or .py files.
+# Hooks run from the ComfyUI directory. Remove the sample hooks if unused.
 pre_install_hooks = ["pre.sh"]
 post_install_hooks = []
 
+# Direct Git checkout. Use a branch, tag or commit for ref.
 [[comfyui.custom_nodes]]
-# Git custom node cloned directly into ComfyUI/custom_nodes.
 type = "git"
-# Required for git nodes. Passed through unchanged as an acquisition locator;
-# Git URLs must be unique across the effective merged configuration.
 url = "https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git"
-# Default: unset. Host-side branch, tag, or commit resolution selector. The
-# image clones and checks out only the canonical lock's resolved full commit.
 ref = "main"
-# Default: inferred from the URL basename with a trailing .git stripped.
-# Must be a single safe directory name under ComfyUI/custom_nodes.
+# Defaults to the repository name without .git.
 target_dir = "ComfyUI-Custom-Scripts"
-# Each Git hook list defaults to []. Lists replace as a whole: omission inherits, a
-# later non-empty list replaces, and [] clears it.
-# Before cdh creates the target directory and clones; Git nodes only.
+# Before cloning, then before and after node installation.
 pre_clone_hooks = ["pre-clone.sh"]
-# After exact checkout and recursive submodules, before reading requirements.txt
-# or running optional install.py. Hooks still run when these files are absent.
-# All hooks use COMFYUI_PATH as cwd; node files are under
-# COMFYUI_PATH/custom_nodes/<target_dir>.
 pre_install_hooks = ["pre.sh"]
-# After successful requirements/install.py processing and identity checks.
 post_install_hooks = ["post.sh"]
 
+# Local node. Replace the sample directory with your source.
 [[comfyui.custom_nodes]]
-# Local node package; no Git repository, Manager, or comfy-cli required.
 type = "local"
-# Required directory, relative to the first config file's real parent directory.
-# Read only during render/build; change this placeholder before building.
 source = "../my-custom-node"
-# Required safe direct child of COMFYUI_PATH/custom_nodes; also the merge key.
+# Unique directory name directly under custom_nodes.
 target_dir = "my-custom-node"
-# Default false. True binds the selected input, including root .dockerignore.
-# Matching uses Docker SDK semantics; files trees still copy all members.
+# Set true to lock selected source files, including the root .dockerignore.
 content_lock = false
-# After source copy, before root requirements.txt and optional install.py.
 pre_install_hooks = []
 post_install_hooks = []
 
-# For any direct-Git build, every Secret referenced by the effective credential
-# routes is granted to the combined trusted custom-node installation step.
+# All installers and hooks in the shared node step can read the Git credentials
+# provided to that step. Keep tokens outside this file.
 
-# Optional private GitHub HTTPS node. Uncomment this complete block and set the
-# environment variable. The PAT is the password; x-access-token is a permitted
-# non-personal username placeholder. Never put the token directly in this file.
+# Optional GitHub example. Uncomment the block and set CDH_GITHUB_PAT.
 # [secrets.github_pat]
 # env = "CDH_GITHUB_PAT"
 #
 # [[cdh.git.credentials]]
-# Canonically equivalent match contexts identify one route. A later route
-# atomically replaces the complete earlier route; credentials = [] resets all.
 # match = "https://github.com/example-private/"
 # username = "x-access-token"
 # password = { secret = "github_pat" }
@@ -331,22 +212,15 @@ post_install_hooks = []
 # url = "https://github.com/example-private/private-node.git"
 # ref = "main"
 # target_dir = "private-github-node"
-# Each hook list is replaced as a whole across layers: omission inherits, a
-# later non-empty list replaces, and [] clears it.
 # pre_clone_hooks = []
 # pre_install_hooks = []
 # post_install_hooks = []
 
-# Optional private self-hosted GitLab HTTPS node. Uncomment this complete block
-# and create the token file relative to the first -f configuration. The PAT is
-# the password; oauth2 is a permitted username placeholder for GitLab PATs.
-# Never put the token directly in this file.
+# Optional GitLab example. Create the token file without a trailing newline.
 # [secrets.gitlab_pat]
 # file = "secrets/gitlab-pat"
 #
 # [[cdh.git.credentials]]
-# Canonically equivalent match contexts identify one route. A later route
-# atomically replaces the complete earlier route; credentials = [] resets all.
 # match = "https://gitlab.example.com/example-private/"
 # username = "oauth2"
 # password = { secret = "gitlab_pat" }
@@ -356,27 +230,19 @@ post_install_hooks = []
 # url = "https://gitlab.example.com/example-private/private-node.git"
 # ref = "main"
 # target_dir = "private-gitlab-node"
-# Each hook list is replaced as a whole across layers: omission inherits, a
-# later non-empty list replaces, and [] clears it.
 # pre_clone_hooks = []
 # pre_install_hooks = []
 # post_install_hooks = []
 
+# HTTP files also become runtime download defaults.
+# Include the filename in the target path relative to the ComfyUI directory.
 [[files]]
-# Required source variant. Supported by build and runtime.
 type = "http"
-# Required. Must be an HTTP(S) URL with a host.
 source = "https://raw.githubusercontent.com/comfyanonymous/ComfyUI/master/README.md"
-# Required. Relative to COMFYUI_PATH. Redundant "/" and "." segments normalize
-# to one identity; absolute paths, empty values, controls, "..", backslashes,
-# and trailing-slash spellings are rejected.
 target = "models/example-docs/comfyui-readme-aria2.md"
-# Optional. Trusted SHA-256 obtained independently from the download origin.
-# Hex case is normalized to lowercase; cdh never fetches or infers this value.
+# Replace the placeholder with a trusted SHA-256 digest before enabling.
 # checksum = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-# Default: cdh.default_downloader. Supported: "aria2", "httpx".
 downloader = "aria2"
-# Default: cdh.default_download_mode. Supported: "sync", "async".
 download_mode = "sync"
 
 [[files]]
@@ -386,22 +252,16 @@ target = "models/example-docs/comfyui-readme-httpx.md"
 downloader = "httpx"
 download_mode = "sync"
 
+# Local inputs are build-only. Set content_lock to true to verify their bytes.
 [[files]]
-# Build-only host-local source. Relative paths use the real parent of the first
-# -f file as their base; absolute paths are also accepted. A local source may
-# be one regular file or one complete real directory tree.
 type = "local"
 source = "local-files/example-model.txt"
 target = "models/example-docs/local-example-model.txt"
-# Default: false. true streams SHA-256 into the canonical lock and verifies the
-# same identity again during context materialization; false avoids that hash.
 content_lock = false
 
+# Copy the contents of a directory, including hidden files and empty directories.
+# Only local nodes apply .dockerignore rules.
 [[files]]
-# A local directory copies its contents below this exact destination root; the
-# source directory name is not added. All real descendants, including hidden
-# and empty directories, are selected. Mapped names cannot be .cdh-staging
-# or start with .wh.; see the configuration guide. This is build-only.
 type = "local"
 source = "local-files"
 target = "user/default/workflows"

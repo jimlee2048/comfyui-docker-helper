@@ -1,83 +1,53 @@
 # Architecture
 
-Use this map to find the owner of a change and understand the paths through host preparation, Docker build and container execution. [Contracts](contracts.md) defines the invariants to preserve; [Contributing](contributing.md) covers the development workflow.
-
-## System context
-
-One distribution provides the host CLI and the helpers installed into generated images:
+One Python distribution supplies the host CLI and the helpers that build and run ComfyUI in a Linux image.
 
 ```mermaid
-flowchart LR
-    Operator["Operator or CI"] --> Host["cdh host"]
-    Inputs["TOML, local sources, credentials, existing lock"] --> Host
-    Host <--> Providers["Git, registries, package sources, Docker"]
-    Host --> Context["Prepared build context"]
-    Host --> Publication["Tags and output selection"]
-    Context --> Buildx["Docker Buildx"]
-    Publication --> Buildx
-    Buildx --> Helpers["cdh container build"]
+flowchart TD
+    Config["TOML layers"] --> Validate["Validate on the host"]
+    Validate --> Prepare["Prepare a build context"]
+    Sources["Local sources and providers"] --> Prepare
+    Prepare <--> Lock["config.lock.toml"]
+    Prepare --> Buildx["Docker Buildx"]
+    Publish["Tags, output and cache settings"] --> Buildx
+    Buildx --> Helpers["Container build helpers"]
     Helpers --> Image["Image and final manifest"]
-    Image --> Runtime["Tini → cdh container runtime serve"]
-    Deployment["Mounted config, hooks, environment"] --> Runtime
-    Runtime --> Services["ComfyUI, downloads, SSH, hooks"]
+    Image --> Serve["Tini → cdh container runtime serve"]
+    Deploy["Mounted configuration, hooks and environment"] --> Serve
+    Serve --> App["ComfyUI, downloads and optional SSH"]
 ```
 
-Host commands run on the supported native platforms; container helpers execute only in the Linux image. Linux-only implementations stay outside the host import path. [Contributing](contributing.md#platform-compatibility) explains the platform development boundary.
+- `validate` stops before acquisition.
+- `render` prepares or checks the context.
+- `build` uses the same preparation path before invoking Buildx.
 
-Runtime deployment inputs can change application operation, but do not rebuild the image or re-enter host planning.
+At runtime, changing a mount can change the next ComfyUI process without rebuilding the image.
 
-## Component responsibilities
+## Find the owner of a change
 
-| Component | Owns | Does not own |
+All paths below are in [the package](../../src/comfyui_docker_helper/). Start at the entry point for the behavior and follow the linked constraint before editing.
+
+| Change | Start here | Preserve |
 | --- | --- | --- |
-| [`config/`](../../src/comfyui_docker_helper/config/) | Authored/runtime models, merging, validation, planning and evidence schemas | Concrete external I/O orchestration |
-| [`filesystem/`](../../src/comfyui_docker_helper/filesystem/) | Shared safe file/tree reads, bounded copying, cloning and platform primitives | Host or container workflow policy |
-| [`host/`](../../src/comfyui_docker_helper/host/) | CLI composition, providers, credentials, lock/context preparation, canonical wheel, Buildx invocation | Image-internal execution |
-| [`rendering/`](../../src/comfyui_docker_helper/rendering/) | Projection of an accepted BuildPlan and verified inputs into a build context | Resolution or a second planner |
-| [`container/`](../../src/comfyui_docker_helper/container/) | Build helpers, final observation, runtime control and services | Host configuration or lock reconciliation |
-| [`cli_output/`](../../src/comfyui_docker_helper/cli_output/) | Root detail settings, stream capabilities, safe text and event-sink primitives | Host/Container presentation or business policy |
-| [`resources/`](../../src/comfyui_docker_helper/resources/) | Package-owned templates, release projection and runtime inputs | Deployment configuration |
-
-Package-level modules provide shared identities and release/SSH input types. Keep a change at its narrow owner rather than introducing another cross-cutting orchestration layer.
+| TOML fields, merging or validation | [Build inputs](../../src/comfyui_docker_helper/config/authored/) or [runtime overrides](../../src/comfyui_docker_helper/config/runtime/) | [Separate build and runtime inputs](contracts.md#configuration-lifetimes) |
+| Resolution, lock or plan | [Planning](../../src/comfyui_docker_helper/config/planning/) and [host preparation](../../src/comfyui_docker_helper/host/context/service.py) | [Artifact roles](contracts.md#build-artifacts) |
+| Local files or nodes | [Files](../../src/comfyui_docker_helper/host/context/local_inputs.py), [nodes](../../src/comfyui_docker_helper/host/context/local_nodes.py) and [filesystem primitives](../../src/comfyui_docker_helper/filesystem/) | [Filesystem boundaries](contracts.md#filesystem-boundaries) |
+| Context or Dockerfile | [Materializer](../../src/comfyui_docker_helper/rendering/final_materializer.py) and [renderer](../../src/comfyui_docker_helper/rendering/final_renderer.py) | [Publication and execution](contracts.md#publish-a-context) |
+| Package or node installation | [Build helpers](../../src/comfyui_docker_helper/container/build/) | [Package sources](contracts.md#package-sources) and [node order](contracts.md#node-installation) |
+| Authentication | [Host session](../../src/comfyui_docker_helper/host/credentials/session.py) and [routes](../../src/comfyui_docker_helper/config/credentials/) | [Credential scope](contracts.md#credentials) |
+| Final image checks | [Observer](../../src/comfyui_docker_helper/container/build/manifest/observer.py) and [evidence models](../../src/comfyui_docker_helper/config/evidence/) | [Limits of verification](contracts.md#build-artifacts) |
+| File downloads | [Transfer core](../../src/comfyui_docker_helper/container/transfer/core.py) and [runtime files](../../src/comfyui_docker_helper/container/runtime/files/) | [Placement and recovery](contracts.md#download-recovery) |
+| Startup, restart or shutdown | [Controller](../../src/comfyui_docker_helper/container/runtime/controller.py) and [lifecycle](../../src/comfyui_docker_helper/container/runtime/lifecycle.py) | [Process ownership](contracts.md#process-ownership) |
+| CLI output or retained logs | [Shared output primitives](../../src/comfyui_docker_helper/cli_output/) and [runtime logging](../../src/comfyui_docker_helper/container/runtime/logging.py) | [Streams and history](contracts.md#output-and-logs) |
 
 ## Dependency direction
 
-Host orchestration calls shared configuration/planning code, supplies acquisition providers, then passes accepted inputs to rendering. Rendering depends on config-owned types and release inputs; it does not call providers or container services.
+Host orchestration supplies providers to planning. Rendering consumes the plan without calling providers, so a context check cannot silently acquire different inputs.
 
-`filesystem/` is a shared foundation with no dependency back to those orchestrators. Within `config/`, validation, credentials and merge primitives support independent authored/runtime models; planning consumes authored configuration and evidence consumes planning results. Architecture tests enforce the exact forbidden imports.
+Shared filesystem primitives support all three layers without importing orchestration policy.
 
-Docker separates preparation from execution. The generated Dockerfile invokes `cdh container build` helpers; each receives only the admitted projection needed for its step. Container helpers do not reconstruct intent from host configuration or locks.
+Linux-only implementations stay outside the host import path.
 
-```text
-effective configuration → request graph + admitted local inputs
-  → accepted lock → BuildPlan → prepared context
-  → image installation → final observation
-```
+Dockerfile instructions invoke narrow container helpers. A helper receives the part of the build plan it needs, so it can run without importing the host workflow.
 
-Data does not flow backward from the manifest into resolution. See [planning contracts](contracts.md#planning-and-serialized-authority) for the role of each artifact and [context layout](contracts.md#rendered-context-layout) for its location.
-
-## Main execution paths
-
-| Operation | Path | Key boundary |
-| --- | --- | --- |
-| Validate | Load layers → merge → validate effective configuration | No providers, Docker, secret reads or file writes |
-| Render | Resolve/admit inputs → reconcile lock → build plan → prepare private stage → publish or compare | Host owns publication; renderer does not resolve |
-| Build | Prepare context → supply publication/credential/cache inputs → invoke Buildx → run helpers → observe final image | Buildx owns instruction execution; observation is downstream evidence |
-| Run | Capture environment/config → start controller and logging → admit application lifecycle | Runtime configuration is separate from build planning |
-| Restart | Controller accepts request → lifecycle stops old work → admits successor | One owner, serial replacement and no overlapping application generations |
-
-For local node filtering, credential grants, filesystem checks and replay limits, see [Contracts](contracts.md).
-
-## Where to start a change
-
-| Change | Entry point | Read before editing |
-| --- | --- | --- |
-| Host preparation | [`host/context/service.py`](../../src/comfyui_docker_helper/host/context/service.py) | [Planning](contracts.md#planning-and-serialized-authority), [materialization](contracts.md#materialization-boundary) |
-| Local file or node admission | [`local_inputs.py`](../../src/comfyui_docker_helper/host/context/local_inputs.py), [`local_nodes.py`](../../src/comfyui_docker_helper/host/context/local_nodes.py) | [Filesystem boundaries](contracts.md#host-local-filesystem-boundaries) |
-| Dockerfile/context output | [`final_renderer.py`](../../src/comfyui_docker_helper/rendering/final_renderer.py), [`final_materializer.py`](../../src/comfyui_docker_helper/rendering/final_materializer.py) | [Materialization](contracts.md#materialization-boundary) |
-| Image helper admission | [`container/build/admission.py`](../../src/comfyui_docker_helper/container/build/admission.py) | [BuildPlan](contracts.md#buildplan) |
-| Final image evidence | [`manifest/observer.py`](../../src/comfyui_docker_helper/container/build/manifest/observer.py) | [Final observation](contracts.md#final-observation-and-replay-ceiling) |
-| Runtime composition | [`runtime/serve.py`](../../src/comfyui_docker_helper/container/runtime/serve.py) | [Runtime boundaries](contracts.md#runtime-transfer-and-process-boundaries) |
-| Restart or shutdown | [`runtime/controller.py`](../../src/comfyui_docker_helper/container/runtime/controller.py), [`runtime/lifecycle.py`](../../src/comfyui_docker_helper/container/runtime/lifecycle.py) | [Runtime control](contracts.md#runtime-control-has-one-owner-and-no-local-fallback), [shutdown](contracts.md#one-owner-and-one-monotonic-shutdown-timeline) |
-| Downloads | [`transfer/core.py`](../../src/comfyui_docker_helper/container/transfer/core.py) | [Transfer ownership](contracts.md#transfer-policy-mechanism-and-state-have-different-owners) |
-| CLI or runtime output | Shared `cli_output/` plus the owning Host/Container presenter | [Stream ownership](contracts.md#cli-observation-and-stream-ownership) |
+The [dependency tests](../../tests/unit/host/architecture/test_dependency_direction.py) define the precise import restrictions. Use [Contributing](contributing.md) for environment setup and native-platform expectations.

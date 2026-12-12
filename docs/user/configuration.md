@@ -1,188 +1,213 @@
-# Configuration
+# Customize an image
 
 English | [简体中文](configuration.zh-CN.md)
 
-Start here when choosing what goes into your image. Use the [build guide](build-and-lock.md) to build it and the [runtime guide](runtime.md) to change deployment settings without rebuilding.
+Save [minimal.toml](../../examples/minimal.toml) as `cdh.toml`. Try changes in a second file so you can keep the original configuration.
 
-## Choose a starting example
+For defaults and optional fields, see [full.toml](../../examples/full.toml).
 
-Save [`minimal.toml`](../../examples/minimal.toml) as `cdh.toml`. Add only the sections you need from [`full.toml`](../../examples/full.toml), the annotated field reference. The full example includes illustrative paths and hooks; it is not a ready-to-build profile. Check the comments in the full example for defaults.
+## Add a custom node
 
-```bash
-cdh host validate -f cdh.toml
-```
+**Install only trusted nodes and scripts.** They can read credentials available to their build step.
 
-Validation checks configuration without network access, Docker, file writes, or reading local sources and credentials. Pass `--build-hooks-dir` when referencing build hooks. For exact field syntax, consult the full example and `cdh host validate --help`.
+Choose one source per node.
 
-## Layer configuration
+| Source | Use it for | Required setting |
+| --- | --- | --- |
+| [Registry](https://registry.comfy.org/) | Published nodes | Enable Manager and give the node ID |
+| Git | A branch, tag or commit | Repository URL, optionally a `ref` |
+| Local directory | Your own source tree | `source` and a unique `target_dir` |
 
-Keep shared choices in `cdh.toml` and put local changes in a second file. For example, save this as `local.toml`:
+### Install from the Registry
+
+The minimal example turns Manager off. Save this as `node.toml` next to `cdh.toml` to enable it and install a node.
 
 ```toml
-files = []
-
 [comfyui]
-install_cli = false
-custom_nodes = []
+install_manager = true
+
+[[comfyui.custom_nodes]]
+type = "registry"
+id = "comfyui-custom-scripts"
 ```
 
-This removes inherited files and nodes and disables comfy-cli, while leaving other settings intact:
+Validate the combined configuration locally.
 
 ```bash
-cdh host validate -f cdh.toml -f local.toml
+cdh host validate -f cdh.toml -f node.toml
 ```
 
-Repeat the same ordered `-f` arguments when building. Later files take precedence, with these exceptions to ordinary replacement:
+To resolve and install the node, build with the same files in the same order.
 
-| Setting | How layers combine | How to clear it |
-| --- | --- | --- |
-| Tables and scalar values | Tables merge recursively; later scalar values replace earlier ones | Set the desired value explicitly |
-| Ordinary arrays, including tags, hook lists, runtime arguments and SSH public keys | The later list replaces the whole list | `[]`, if the resulting configuration permits an empty list |
-| OS and Python package lists | New entries append; repeated equivalent entries across layers are kept once | `[]` |
-| Custom nodes | Entries match by Registry ID, exact Git URL, or local target directory and overlay at their original position | `custom_nodes = []` |
-| Files | Entries match by normalized `target`; the same `type` patches fields, a changed `type` replaces the whole entry | `files = []` |
-| Credential routes | Equivalent `match` values replace the whole route at its original position | `credentials = []` |
-| Named secrets | A later definition replaces that secret's complete source, so `file` can replace `env` | Replace the source definition |
+```bash
+cdh host build -f cdh.toml -f node.toml -t my-comfy:dev --load
+```
 
-Some lists must remain non-empty, such as the effective build platform list. Duplicate entries within one layer may be invalid even when repetition across layers is supported.
+**Which Manager settings do I need?**
 
-Python packages are deduplicated only when the complete normalized requirement matches. Adding a different version constraint does **not** override an earlier requirement for the same package: conflicting requirements active for the target fail validation. To replace the package set, clear it in a layer before adding a new list in a subsequent layer. Registry IDs match without regard to case, but punctuation variants remain different resources.
-
-Relative local files, local nodes and secret files all use the real parent directory of the **first** configuration file as their base, including declarations in later layers.
-
-## Select versions and packages
-
-Select CUDA, PyTorch and ComfyUI explicitly. The image target is Linux `amd64` with CUDA. Python must be an exact stable patch within the package's supported range; see the [full example](../../examples/full.toml) for current defaults and supported selections.
-
-ComfyUI accepts a release, a supported version constraint, `latest`, `nightly`, or a full lowercase commit. It is resolved from the official repository and must descend from the supported v0.11.0 floor. Unsupported versions and upstream image tags fail rather than silently selecting a substitute.
-
-| You want to add | Configuration |
+| Goal | Setting |
 | --- | --- |
-| OS packages | `system.extra_packages` |
-| Packages used by ComfyUI | `python.extra_packages` |
-| Packages from the CUDA-specific PyTorch source | `pytorch.extra_packages` |
-| Separate command-line tools | `python.uv_tools` |
+| Install Registry nodes with `cm-cli` | Set `install_manager = true` (the default) |
+| Enable Manager in the UI | Also add `--enable-manager` to `comfyui.extra_args` |
+| Install the separate comfy-cli tool | Set `install_cli = true` (the default) |
 
-Python lists accept named requirements such as `numpy>=2,<3` or `package @ https://example.com/package.whl`. Optional extras and target markers are supported. Markers use the configured Python on Linux `amd64`, not the host; inactive requirements are skipped.
+### Use Git or local source
 
-Use public HTTP(S) or Git-over-HTTP(S) references. Bare URLs, local paths, editable installs, SSH sources, raw installer options and URL credentials are not accepted. Metadata-dependent markers such as `extra` are also unavailable. A direct URL is visible to the builder and may appear in image history; never put a token in it. Download and Git credential routes do not authenticate package installation.
+For Git and local nodes, Manager and comfy-cli are optional. Use a different subdirectory of `custom_nodes` for each node.
 
-See [Python environments and package sources](build-and-lock.md#python-environments-and-package-sources) for source selection and compilation requirements.
+Replace `node.toml` with one example below and repeat the validation and build commands above.
 
-## Choose custom nodes and build hooks
+#### Git
 
-Manager and comfy-cli are enabled by default but can be disabled independently:
+For Git, cdh locks the resolved commit and checks it out with recursive submodules. For access to private repositories, see [credentials](credentials.md).
 
-- `comfyui.install_manager` provides Manager and `cm-cli` from the selected ComfyUI checkout. Registry nodes require it. Enabling it does not add `--enable-manager` to runtime arguments.
-- `comfyui.install_cli` installs comfy-cli as a separate user tool. cdh does not use it to build the image.
+```toml
+[[comfyui.custom_nodes]]
+type = "git"
+url = "https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git"
+ref = "main"
+```
 
-| Node source | Choose it when | Installation |
-| --- | --- | --- |
-| `registry` | The node is published in Comfy Registry | Manager installs the selected version |
-| `git` | You need a repository branch, tag or commit | cdh checks out the locked commit and recursive submodules, then processes root `requirements.txt` and `install.py` if present |
-| `local` | You are developing or supplying a local node | cdh copies selected source files, then processes the same optional installation files |
+#### Local directory
 
-The [full example](../../examples/full.toml) shows each declaration. Nodes run in configuration order. Git and local nodes do not require Manager or comfy-cli, and cannot share a target directory.
+Place `my-node` next to `cdh.toml`. cdh copies the selected files to `custom_nodes/my-node`.
 
-A local node requires a real source directory and a safe `target_dir` directly under `custom_nodes`. It need not be a Git checkout. Only its root `.dockerignore` filters the copied tree, using Docker SDK matching; nested ignore files are ordinary files. Missing or empty rules select the whole tree. Selected links, special files, unsafe names, or source/output overlap are rejected. Empty selection is allowed with a warning. The root `.dockerignore` is retained; its bytes count toward `content_lock` when enabled.
+**Check for private files first.** Without ignore rules, the entire directory goes into the build, including hidden files.
 
-Build hooks run with the build step's permissions. Use scripts you trust:
+```toml
+[[comfyui.custom_nodes]]
+type = "local"
+source = "my-node"
+target_dir = "my-node"
+content_lock = true
+```
 
-| Stage | When it runs |
+- Only the node's root `.dockerignore` filters files. cdh uses Docker SDK matching.
+- With `content_lock = true`, cdh locks the selected files and the rule file itself.
+
+## Add models and workflows
+
+If you change models often, [mount them at runtime](runtime.md#keep-models-and-download-state).
+
+To include a model and workflows in the image, prepare these paths relative to the directory containing `cdh.toml`.
+
+| Path | What to put there |
 | --- | --- |
-| `pre_clone_hooks` | Git nodes only, before cdh creates and clones the target |
-| `pre_install_hooks` | After Git checkout or local copy, before reading installation files; for Registry nodes, before Manager installation |
-| `post_install_hooks` | After successful installation and checks |
-
-Hooks still run when optional installation files are absent. Shell hooks use Bash; Python hooks use the application interpreter. Hooks start in the ComfyUI directory, while `install.py` starts in the node directory. Reference `.sh` or `.py` paths relative to an explicit `--build-hooks-dir`; see [hook source directories](build-and-lock.md#hook-source-directories).
-
-## Add files during the image build
-
-For example, place a model and a workflow directory into the image:
+| `artifacts/model.safetensors` | Your model file |
+| `artifacts/workflows/` | The workflow files to include |
+| `files.toml` | The configuration below |
 
 ```toml
 [[files]]
 type = "local"
 source = "artifacts/model.safetensors"
 target = "models/checkpoints/model.safetensors"
-content_lock = false
 
 [[files]]
 type = "local"
 source = "artifacts/workflows"
 target = "user/default/workflows"
-content_lock = false
 ```
 
-| Source | Meaning of `target` | What is copied |
+Validate and build with the same two layers.
+
+```bash
+cdh host validate -f cdh.toml -f files.toml
+cdh host build -f cdh.toml -f files.toml -t my-comfy:dev --load
+```
+
+### Choose a destination
+
+All targets are relative to the ComfyUI directory.
+
+| Source | What to put in `target` | When files arrive |
 | --- | --- | --- |
-| HTTP URL | Exact file path relative to `COMFYUI_PATH` | Downloaded file; no filename is inferred from the URL |
-| Local file | Exact file path relative to `COMFYUI_PATH` | That file |
-| Local directory | Destination directory relative to `COMFYUI_PATH`; `.` is allowed | All contents, including hidden and empty directories, without the source basename |
+| Local file | Full destination filename | Build only |
+| Local directory | Destination directory, or `.` for the ComfyUI root | Build only |
+| [HTTP download](downloads.md) | Full destination filename | Build and runtime by default |
 
-Directories overlay existing content: unrelated image files remain. File/directory conflicts fail. Build files apply after node installation and hooks; overlaying a node does not rerun installation. Build declarations have no `overwrite` option; [runtime downloads](runtime.md#files-downloads-and-persistent-state) have a separate overwrite policy.
+**Check directory contents before building.** A `[[files]]` directory includes hidden files and empty directories. It ignores `.dockerignore` rules.
 
-Local sources must be real files or directories. Links, junctions, special files and source/output overlap are rejected. Unlike local nodes, file-directory sources do not use `.dockerignore`. An empty directory still creates its target and produces a preparation warning. Validation does not inspect the source.
+- Contents go directly under `target`, preserving unrelated files. A file/directory conflict fails the build.
+- cdh writes files after installing nodes. Replacing node files does not reinstall dependencies.
+- Image files use `0644` and directories use `0755`. See [copying and locking](build-and-lock.md#local-files).
 
-Targets use `/`, cannot overlap, and cannot contain `..`, backslashes, controls or a trailing slash. Redundant `/` and `.` segments normalize to the same target. No destination component or copied tree-member name may be `.cdh-staging` or start with `.wh.`; rename such members. HTTP and local-file targets must name files strictly below `COMFYUI_PATH`.
+### Check paths
 
-Image directories use mode `0755` and files `0644`; host ownership, timestamps, ACLs, extended attributes and executable bits do not define image permissions. Choose [copying and content checks](build-and-lock.md#build-files-and-local-context-materialization) separately from source/target placement.
+- Keep sources separate from the build directory. Use real files and directories without symlinks, junctions or special files.
+- Give each target a separate path. Targets cannot overlap.
+- Use `/` between components. Avoid `..`, backslashes, trailing slashes and control characters.
+- Rename any mapped component called `.cdh-staging` or starting with `.wh.`.
 
-Only HTTP file declarations also become runtime download defaults. Local sources are build-only; use deployment mounts to provide files at runtime.
+## Choose versions and packages
 
-## Supply credentials
+Set CUDA, PyTorch and ComfyUI versions in `cdh.toml`.
 
-Keep credential values outside TOML. Define a named source and reference it from a route:
+- **ComfyUI** accepts a release, a version constraint, `latest`, `nightly` or a full lowercase commit. The selected commit must descend from v0.11.0.
+- **Python** is optional. To override the default, specify an exact supported stable patch version.
 
-```toml
-[secrets.github_pat]
-env = "CDH_GITHUB_PAT"
+### Where to add packages
 
-[[cdh.git.credentials]]
-match = "https://github.com/example-private/"
-username = "x-access-token"
-password = { secret = "github_pat" }
-```
+| Add | Field | Where it goes |
+| --- | --- | --- |
+| OS packages | `system.extra_packages` | Image system packages |
+| ComfyUI dependencies | `python.extra_packages` | Application environment at `/opt/venv` |
+| CUDA-specific packages | `pytorch.extra_packages` | Application environment, resolved with torch |
+| Standalone commands | `python.uv_tools` | Isolated environments under `/opt/uv/tools`, commands in `/opt/uv/bin` |
 
-A source selects exactly one `env` or `file`. A file source can be written as `file = "secrets/github-pat"`; create a regular file without a trailing newline and restrict its permissions or Windows ACL. Host secret files cannot be symlinks. Values are limited to 65,525 bytes; Git passwords must be non-empty and contain no NUL, carriage return or newline. Prefer read-only, repository-limited, expiring credentials.
+### Python requirements
 
-Routes match scheme, host, port and a path-segment prefix; the longest matching path wins. Use HTTPS: HTTP routes warn because they expose credentials in transit. Git applies its own URL rewrites and redirects; check those settings when restricting credential use. Consult the credential provider for the required username.
+| Source | Example |
+| --- | --- |
+| Package index | `numpy>=2,<3` |
+| Public HTTP(S) or Git over HTTP(S) | `name @ https://example.com/package.whl` |
 
-### Authenticate HTTPX file downloads
+**Keep tokens out of package URLs and `[system.env]`.** Both can appear in image history.
 
-For a private model, add a Bearer route and explicitly select HTTPX:
+Git and download credentials do not apply to package installation.
 
-```toml
-[secrets.hf_read]
-env = "HF_TOKEN"
+- Extras and environment markers are supported. cdh evaluates markers against the image's Linux `amd64` Python and skips inactive entries.
+- Use named requirements. Bare URLs, local paths, SSH sources and editable installs are unsupported.
+- Leave out installer options and metadata-dependent markers such as `extra`.
 
-[[cdh.downloader.credentials]]
-match = "https://huggingface.co/acme/private-model/"
-type = "bearer"
-token = { secret = "hf_read" }
+For compilation and index selection, see [package sources](build-and-lock.md#package-sources).
 
-[[files]]
-type = "http"
-source = "https://huggingface.co/acme/private-model/resolve/main/model.safetensors"
-target = "models/checkpoints/model.safetensors"
-downloader = "httpx"
-```
+## Run build hooks
 
-Supply the bare Bearer token without a `Bearer ` prefix, whitespace or trailing newline. HTTPX selects a route for each request, including redirects: leaving all routes removes the cdh token; entering another uses its token. Query strings do not select routes. An HTTPS route does not authorize an HTTP destination.
+**Keep secrets out of [hook scripts](../../examples/build-hooks/).** Their source remains in image layers.
 
-aria2 cannot enforce this credential scope. An initially protected URL using aria2 is rejected; a public aria2 request that later redirects to a protected endpoint receives no cdh token.
+1. Reference each script relative to `--build-hooks-dir`.
+2. Pass the same directory to [validate, render and build](build-and-lock.md#include-hooks).
 
-Build credentials are not baked into runtime settings. Follow [build credential handling](build-and-lock.md#private-git-custom-nodes-over-https) for build access and cache behavior, or [runtime credential rotation](runtime.md#authenticated-httpx-downloads) for an independently configured container source. Hooks and installers are trusted code and can access credentials granted to their build step.
+Nodes install in configuration order. Each node runs its own hooks.
 
-## Set image defaults
+| Hook | Runs |
+| --- | --- |
+| `pre_clone_hooks` | Before creating the Git target and cloning |
+| `pre_install_hooks` | After checkout or local copy, before reading `requirements.txt` and running `install.py`. For Registry nodes, before Manager installation |
+| `post_install_hooks` | After successful installation and checks |
 
-Use `[system.env]` only for non-secret persistent environment values:
+Hooks run even if the node has no optional install files.
 
-```toml
-[system.env]
-TZ = "Etc/UTC"
-```
+- Bash runs `.sh` hooks. The application Python runs `.py` hooks.
+- Hooks start in the ComfyUI directory. `install.py` starts in the node directory.
 
-These values may appear in image metadata, history or logs. Omit `TZ` to preserve the base image's behavior, or override it at container startup. Use the dedicated configuration fields for cdh's runtime paths and package-manager settings.
+## Combine configuration files
 
-Use `[cdh.logs]` to set recording defaults; see [runtime logs](runtime.md#read-and-retain-logs). Runtime settings, SSH public keys, deployment mounts and their update rules are covered in the [runtime guide](runtime.md).
+cdh reads `-f` files left to right. Relative paths for files, nodes and secret files always start at the real parent directory of the **first** file.
+
+| Setting | What a later layer does |
+| --- | --- |
+| Tables and single values | Merge tables recursively and replace individual values |
+| Tags, hooks, arguments, public keys and other ordinary lists | Replace the entire list |
+| System and Python packages | Append new entries and deduplicate equivalent requirements across layers |
+| Nodes | Update in place by case-insensitive Registry ID, exact Git URL or local target directory |
+| Files | Match normalized `target`. Merge fields for the same type or replace the entry if the type changes |
+| Credentials | Replace a complete route by equivalent `match` or a complete source by secret name |
+
+Omit a field to inherit it. Use `[]` to clear a list where an empty result is valid.
+
+**Replacing a Python package version?** Appending a new constraint can conflict with the old one.
+
+1. Clear the package list in a separate layer.
+2. Add the packages you want in the next layer.

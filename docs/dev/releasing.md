@@ -6,7 +6,7 @@ Follow these steps to publish `comfyui-docker-helper` to PyPI and GitHub Release
 
 Three workflows separate source integration, package candidates, and production publication:
 
-- `CI` validates pull requests, `main` pushes, and diagnostic manual runs. Its `CI / Required` result covers lint, the supported Python test matrix, and package qualification without retaining a publishable artifact.
+- `CI / Required` verifies the [checks selected for the change](../../tests/README.md#platform-coverage). Full CI includes package qualification without retaining a publishable artifact.
 - `Package Build` validates direct `v*` tag pushes and provides the read-only build workflow reused by CI and formal publication. A direct tag run retains its wheel and sdist for seven days as candidate evidence only.
 - `Publish PyPI` starts when a maintainer publishes a GitHub Release. It rebuilds and requalifies from that Release tag, then automatically publishes only the formal run's wheel and sdist through PyPI Trusted Publishing.
 

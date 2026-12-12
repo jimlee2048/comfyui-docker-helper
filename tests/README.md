@@ -28,6 +28,10 @@ Give parameterized cases concise, stable IDs when their values are large, binary
 
 ## Platform coverage
 
+For pull requests and `main` pushes limited to [recognized documentation paths](../.github/workflows/ci.yml), only change classification and `CI / Required` run.
+
+All other changes, including edits to example TOML comments, use full CI. Manual runs and empty or unavailable diffs also select full CI.
+
 The complete default-offline suite runs on Linux for every supported Python minor. Required Windows x86_64, macOS ARM64, and Linux ARM64 validation runs the same `tests/unit/host` and `tests/integration/host` contract on Python 3.12, 3.13, and 3.14, followed by a wheel build and isolated-install smoke in every matrix cell. One platform/Python CI matrix explicitly selects full-suite or host scope: Linux x86_64 runs the full suite; the other platforms select the host owner directories before collection. Scope is not inferred from the operating system. Canonical package qualification remains a separate Linux x86_64 job. ARM64 qualification uses macOS 15 and Ubuntu 24.04 with a native ARM64 interpreter. Every matrix cell checks its interpreter architecture against the platform record. [The CI workflow](../.github/workflows/ci.yml) is the machine authority for the exact required matrix.
 
 Place an operating-system-specific test at the narrowest unit or integration owner and guard it with a local `skipif` based on the native capability it requires. Operating-system selection is not an external-cost authorization, so do not add a Linux or Windows cost marker. Keep Linux-only container execution tests on Linux, and use native Windows tests for Win32 filesystem, DACL, descriptor-lock, Git-for-Windows, path, and process behavior. Mocked Docker and Buildx adapter tests prove only argument and error contracts; they do not prove Docker Desktop, named-pipe SSH forwarding, GPU use, or Windows-container execution.
@@ -91,6 +95,8 @@ For changes to code, executable configuration, build inputs, or test infrastruct
 Changes limited to documentation, comments, or agent instructions that do not affect product execution, build output, or executable test behavior require content, link, and rule-consistency review instead of the offline suite or package builds. Validate changed runnable examples or commands at the narrowest relevant boundary, subject to the same cost authorization rules. Select validation by the changed behavior rather than the file extension; a documentation edit that changes an executable input does not qualify for this exception.
 
 Once the required checks pass, broaden or repeat validation only for new changes, failures, or unresolved concerns. Report the checks actually run and any remaining validation gaps at handoff.
+
+Test executable examples through their public interfaces. Avoid assertions about specific wording in Markdown guides.
 
 For renderer changes, protect semantic operations, ordering constraints, and mount, environment, credential, and trust scopes at their narrow owner. Do not use a complete Dockerfile snapshot or exact comments, whitespace, wrapping, or line-count assertions merely to police presentation; byte-for-byte golden output is appropriate only when exact bytes are an explicit compatibility or identity contract.
 
